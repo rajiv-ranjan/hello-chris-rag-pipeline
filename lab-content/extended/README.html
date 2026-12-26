@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>README.md</title>
+<meta http-equiv="Content-type" content="text/html;charset=UTF-8">
+
+<style>
+/* https://github.com/microsoft/vscode/blob/master/extensions/markdown-language-features/media/markdown.css */
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Microsoft Corporation. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+body {
+	font-family: var(--vscode-markdown-font-family, -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif);
+	font-size: var(--vscode-markdown-font-size, 14px);
+	padding: 0 26px;
+	line-height: var(--vscode-markdown-line-height, 22px);
+	word-wrap: break-word;
+}
+
+#code-csp-warning {
+	position: fixed;
+	top: 0;
+	right: 0;
+	color: white;
+	margin: 16px;
+	text-align: center;
+	font-size: 12px;
+	font-family: sans-serif;
+	background-color:#444444;
+	cursor: pointer;
+	padding: 6px;
+	box-shadow: 1px 1px 1px rgba(0,0,0,.25);
+}
+
+#code-csp-warning:hover {
+	text-decoration: none;
+	background-color:#007acc;
+	box-shadow: 2px 2px 2px rgba(0,0,0,.25);
+}
+
+body.scrollBeyondLastLine {
+	margin-bottom: calc(100vh - 22px);
+}
+
+body.showEditorSelection .code-line {
+	position: relative;
+}
+
+body.showEditorSelection .code-active-line:before,
+body.showEditorSelection .code-line:hover:before {
+	content: "";
+	display: block;
+	position: absolute;
+	top: 0;
+	left: -12px;
+	height: 100%;
+}
+
+body.showEditorSelection li.code-active-line:before,
+body.showEditorSelection li.code-line:hover:before {
+	left: -30px;
+}
+
+.vscode-light.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.15);
+}
+
+.vscode-light.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(0, 0, 0, 0.40);
+}
+
+.vscode-light.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-dark.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.4);
+}
+
+.vscode-dark.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 255, 255, 0.60);
+}
+
+.vscode-dark.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+.vscode-high-contrast.showEditorSelection .code-active-line:before {
+	border-left: 3px solid rgba(255, 160, 0, 0.7);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line:hover:before {
+	border-left: 3px solid rgba(255, 160, 0, 1);
+}
+
+.vscode-high-contrast.showEditorSelection .code-line .code-line:hover:before {
+	border-left: none;
+}
+
+img {
+	max-width: 100%;
+	max-height: 100%;
+}
+
+a {
+	text-decoration: none;
+}
+
+a:hover {
+	text-decoration: underline;
+}
+
+a:focus,
+input:focus,
+select:focus,
+textarea:focus {
+	outline: 1px solid -webkit-focus-ring-color;
+	outline-offset: -1px;
+}
+
+hr {
+	border: 0;
+	height: 2px;
+	border-bottom: 2px solid;
+}
+
+h1 {
+	padding-bottom: 0.3em;
+	line-height: 1.2;
+	border-bottom-width: 1px;
+	border-bottom-style: solid;
+}
+
+h1, h2, h3 {
+	font-weight: normal;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+table > thead > tr > th {
+	text-align: left;
+	border-bottom: 1px solid;
+}
+
+table > thead > tr > th,
+table > thead > tr > td,
+table > tbody > tr > th,
+table > tbody > tr > td {
+	padding: 5px 10px;
+}
+
+table > tbody > tr + tr > td {
+	border-top: 1px solid;
+}
+
+blockquote {
+	margin: 0 7px 0 5px;
+	padding: 0 16px 0 10px;
+	border-left-width: 5px;
+	border-left-style: solid;
+}
+
+code {
+	font-family: Menlo, Monaco, Consolas, "Droid Sans Mono", "Courier New", monospace, "Droid Sans Fallback";
+	font-size: 1em;
+	line-height: 1.357em;
+}
+
+body.wordWrap pre {
+	white-space: pre-wrap;
+}
+
+pre:not(.hljs),
+pre.hljs code > div {
+	padding: 16px;
+	border-radius: 3px;
+	overflow: auto;
+}
+
+pre code {
+	color: var(--vscode-editor-foreground);
+	tab-size: 4;
+}
+
+/** Theming */
+
+.vscode-light pre {
+	background-color: rgba(220, 220, 220, 0.4);
+}
+
+.vscode-dark pre {
+	background-color: rgba(10, 10, 10, 0.4);
+}
+
+.vscode-high-contrast pre {
+	background-color: rgb(0, 0, 0);
+}
+
+.vscode-high-contrast h1 {
+	border-color: rgb(0, 0, 0);
+}
+
+.vscode-light table > thead > tr > th {
+	border-color: rgba(0, 0, 0, 0.69);
+}
+
+.vscode-dark table > thead > tr > th {
+	border-color: rgba(255, 255, 255, 0.69);
+}
+
+.vscode-light h1,
+.vscode-light hr,
+.vscode-light table > tbody > tr + tr > td {
+	border-color: rgba(0, 0, 0, 0.18);
+}
+
+.vscode-dark h1,
+.vscode-dark hr,
+.vscode-dark table > tbody > tr + tr > td {
+	border-color: rgba(255, 255, 255, 0.18);
+}
+
+</style>
+
+<style>
+/* Tomorrow Theme */
+/* http://jmblog.github.com/color-themes-for-google-code-highlightjs */
+/* Original theme - https://github.com/chriskempson/tomorrow-theme */
+
+/* Tomorrow Comment */
+.hljs-comment,
+.hljs-quote {
+	color: #8e908c;
+}
+
+/* Tomorrow Red */
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag,
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-regexp,
+.hljs-deletion {
+	color: #c82829;
+}
+
+/* Tomorrow Orange */
+.hljs-number,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-literal,
+.hljs-type,
+.hljs-params,
+.hljs-meta,
+.hljs-link {
+	color: #f5871f;
+}
+
+/* Tomorrow Yellow */
+.hljs-attribute {
+	color: #eab700;
+}
+
+/* Tomorrow Green */
+.hljs-string,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+	color: #718c00;
+}
+
+/* Tomorrow Blue */
+.hljs-title,
+.hljs-section {
+	color: #4271ae;
+}
+
+/* Tomorrow Purple */
+.hljs-keyword,
+.hljs-selector-tag {
+	color: #8959a8;
+}
+
+.hljs {
+	display: block;
+	overflow-x: auto;
+	color: #4d4d4c;
+	padding: 0.5em;
+}
+
+.hljs-emphasis {
+	font-style: italic;
+}
+
+.hljs-strong {
+	font-weight: bold;
+}
+</style>
+
+<style>
+/*
+ * Markdown PDF CSS
+ */
+
+ body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI", "Ubuntu", "Droid Sans", sans-serif, "Meiryo";
+	padding: 0 12px;
+}
+
+pre {
+	background-color: #f8f8f8;
+	border: 1px solid #cccccc;
+	border-radius: 3px;
+	overflow-x: auto;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+}
+
+pre:not(.hljs) {
+	padding: 23px;
+	line-height: 19px;
+}
+
+blockquote {
+	background: rgba(127, 127, 127, 0.1);
+	border-color: rgba(0, 122, 204, 0.5);
+}
+
+.emoji {
+	height: 1.4em;
+}
+
+code {
+	font-size: 14px;
+	line-height: 19px;
+}
+
+/* for inline code */
+:not(pre):not(.hljs) > code {
+	color: #C9AE75; /* Change the old color so it seems less like an error */
+	font-size: inherit;
+}
+
+/* Page Break : use <div class="page"/> or <div class="page"></div> to insert page break
+-------------------------------------------------------- */
+.page {
+	page-break-after: always;
+}
+
+</style>
+
+<script src="https://unpkg.com/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: document.body.classList.contains('vscode-dark') || document.body.classList.contains('vscode-high-contrast')
+          ? 'dark'
+          : 'default'
+    });
+  </script>
+<h1 id="extended-lab-pdf-knowledge-base--incident-history-rag">Extended lab: PDF knowledge base + incident history RAG</h1>
+<p>An add-on to the <em>Building Intelligent Applications with Python and RAG</em> workshop. It changes no existing lab file; everything lives in this folder. It also records the environment problems found while testing the lab, with steps to fix and verify each one (see <a href="#known-problems-diagnose--fix--verify">Known problems</a>).</p>
+<h2 id="why">Why</h2>
+<p>Module 3 (event-driven PDF ingestion) parses an uploaded PDF with Docling, but the pipeline <strong>stops at a JSON artifact</strong> in the Data Science Pipelines bucket (<code>s3://&lt;user&gt;/pdf-to-docling-debug-pipeline/.../docling_output_json</code>). Nothing from the PDF reaches Milvus, so the RAG notebook (3.8) can only answer from ServiceNow incidents.</p>
+<p>This extension adds the missing step and a notebook that uses both sources.</p>
+<h3 id="ingestion-how-data-reaches-each-milvus-collection">Ingestion: how data reaches each Milvus collection</h3>
+<p>Green boxes are this extension; everything else is the existing lab. Solid arrows are the data flow. Dotted arrows are the optional clean-up done by notebook 04-02.</p>
+<pre><code class="language-mermaid"><div class="mermaid">flowchart LR
+    subgraph M3["Module 3 · event-driven PDF ingestion (existing lab)"]
+        UP(["Upload PDF"]) --> INBOX[("MinIO<br/>userN-pdf-inbox")]
+        INBOX -- "webhook<br/>PUT *.pdf" --> BRIDGE["minio-event-bridge<br/>builds CloudEvent"]
+        BRIDGE -- "HTTP POST" --> BROKER{{"Knative Kafka Broker"}}
+        BROKER -- "Trigger" --> KFPTRIG["kfp-s3-trigger<br/>Knative Service"]
+        KFPTRIG -- "start run on<br/>userN DSPA" --> PDFPIPE["KFP: simple-pdf-processing-pipeline<br/>download → Docling parse"]
+        PDFPIPE --> ART[("DSPA bucket userN<br/>docling_output_json")]
+    end
+
+    subgraph EXT["Extension · lab-content/extended"]
+        INGEST["KFP: docling-json-to-milvus<br/>collect → chunk → embed → upsert"]
+        MANAGE["04-02 notebook<br/>manage knowledge base"]
+    end
+
+    subgraph M2["Module 2 · API ingestion (existing lab)"]
+        API["Mock ServiceNow API"] --> APIPIPE["KFP: api-to-milvus pipeline<br/>fetch → embed → insert"]
+    end
+
+    subgraph MILVUS["Milvus · vectordb-milvus (userN)"]
+        KB[("knowledge_base<br/>PDF chunks")]
+        INC[("servicenow_incidents<br/>past tickets")]
+    end
+
+    ART -- "sweep all<br/>Docling JSON" --> INGEST --> KB
+    APIPIPE --> INC
+    MANAGE -. "delete document /<br/>version / all" .-> KB
+    MANAGE -. "option E:<br/>delete sources" .-> ART
+
+    classDef ext fill:#e8f4ea,stroke:#2e7d32,color:#1b3d1f
+    classDef store fill:#eef2fb,stroke:#3f51b5,color:#1a237e
+    class INGEST,MANAGE ext
+    class INBOX,ART,KB,INC store
+</div></code></pre>
+<h3 id="query-time-what-notebook-04-01-does-for-each-question">Query time: what notebook 04-01 does for each question</h3>
+<p>The knowledge base is searched first (the primary source of truth), then the incident history (precedent). Both results go into separate, labelled sections of one prompt.</p>
+<pre><code class="language-mermaid"><div class="mermaid">sequenceDiagram
+    autonumber
+    actor U as Participant
+    participant NB as 04-01 notebook
+    participant EM as Embedding model<br/>all-MiniLM-L6-v2
+    participant KB as Milvus<br/>knowledge_base
+    participant IN as Milvus<br/>servicenow_incidents
+    participant LLM as LLM via LiteLLM MaaS<br/>granite-4-0-h-tiny / qwen3-14b
+
+    U->>NB: question
+    NB->>EM: embed question
+    EM-->>NB: 384-dim vector
+    NB->>KB: similarity search (top-k)
+    KB-->>NB: PDF chunks + source_file, pages
+    NB->>IN: similarity search (top-k)
+    IN-->>NB: incidents + incident_pk, resolution
+    NB->>LLM: system prompt + KNOWLEDGE BASE + INCIDENT HISTORY + question
+    LLM-->>NB: streamed answer
+    NB-->>U: answer citing documents and incident numbers
+</div></code></pre>
+<details>
+<summary>Plain-text version (for viewers without Mermaid support)</summary>
+<pre class="hljs"><code><div>PDF upload ─► MinIO ─► Kafka/Knative ─► kfp-s3-trigger ─► simple-pdf-processing-pipeline (Docling)   [existing lab]
+                                                                 │ docling_output_json (KFP artifact)
+                                                                 ▼
+                                       docling-json-to-milvus pipeline ─► Milvus &quot;knowledge_base&quot;     [this folder]
+                                                                                       │
+mock ServiceNow API ─► api-to-milvus pipeline ─► Milvus &quot;servicenow_incidents&quot;         │              [existing lab]
+                                                          │                            │
+                                                          └──► 04-01 notebook ◄────────┘ ─► LLM (MaaS)
+</div></code></pre>
+</details>
+<h2 id="contents">Contents</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>docling_json_to_milvus_pipeline.py</code></td>
+<td>KFP v2 source. Two steps: <strong>collect</strong> Docling JSON artifacts from the DSPA bucket, then <strong>chunk</strong> (Docling <code>HybridChunker</code>), <strong>embed</strong> (<code>all-MiniLM-L6-v2</code>, 384-d, the same model as <code>servicenow_incidents</code>) and <strong>upsert</strong> into Milvus <code>knowledge_base</code>.</td>
+</tr>
+<tr>
+<td><code>docling_json_to_milvus_pipeline.yaml</code></td>
+<td>Compiled pipeline. Import it in the OpenShift AI dashboard.</td>
+</tr>
+<tr>
+<td><code>04-01-kb-and-incidents-rag.ipynb</code></td>
+<td>Notebook: retrieve from <code>knowledge_base</code>, then from <code>servicenow_incidents</code>, then generate one cited answer with the LLM. Model names are listed in a comment so you can switch easily.</td>
+</tr>
+<tr>
+<td><code>04-02-manage-knowledge-base.ipynb</code></td>
+<td>Notebook: list what is in <code>knowledge_base</code>, then delete <strong>one document</strong>, <strong>one version</strong> of a document, <strong>all chunks</strong> (keep the collection) or <strong>drop</strong> the collection. Optionally delete the sources too, so the next pipeline sweep does not re-add them. Preview (<code>DRY_RUN = True</code>) by default.</td>
+</tr>
+<tr>
+<td><code>ops/healthcheck.sh</code></td>
+<td>Read-only health check for one user namespace: etcd quota, pods, Milvus collections, event chain.</td>
+</tr>
+<tr>
+<td><code>ops/milvus-etcd-compactor.yaml</code></td>
+<td>CronJob that keeps the Milvus etcd under its quota (problem P2).</td>
+</tr>
+<tr>
+<td><code>ops/rebuild_servicenow_incidents.py</code></td>
+<td>Rebuilds the module 2 collection with the KFP cache bypassed (problems P3 and P4).</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>The collection is named <code>knowledge_base</code> (underscore) because Milvus collection names allow only letters, digits and <code>_</code>.</p>
+</blockquote>
+<h2 id="prerequisites-in-the-workshop-environment">Prerequisites (in the workshop environment)</h2>
+<ul>
+<li>Module 2 completed: <code>servicenow_incidents</code> populated</li>
+<li>Module 3 completed: at least one PDF uploaded to <code>&lt;user&gt;-pdf-inbox</code> and its <code>simple-pdf-processing-pipeline</code> run succeeded</li>
+<li>Your LiteLLM API key (shown on the lab instructions page)</li>
+<li>The instructor has run the <a href="#pre-session-checklist-instructor">pre-session checklist</a></li>
+</ul>
+<h2 id="participant-steps">Participant steps</h2>
+<h3 id="1-clone-this-repo-into-your-workbench">1. Clone this repo into your workbench</h3>
+<p>In JupyterLab: <strong>Terminal</strong>, then run:</p>
+<pre class="hljs"><code><div><span class="hljs-built_in">cd</span> /opt/app-root/src
+git <span class="hljs-built_in">clone</span> https://github.com/rajiv-ranjan/hello-chris-rag-pipeline.git rag-extended
+</div></code></pre>
+<p>Open <code>rag-extended/lab-content/extended/</code> in the file browser. This is a separate folder from the lab's own <code>hello-chris-rag-pipeline</code> clone, so nothing in the original lab changes.</p>
+<h3 id="2-load-your-pdfs-into-the-knowledge-base">2. Load your PDFs into the knowledge base</h3>
+<p><strong>Option A (dashboard):</strong> right-click <code>docling_json_to_milvus_pipeline.yaml</code>, then <strong>Download</strong>. In the OpenShift AI dashboard go to <strong>Pipelines → Import pipeline</strong>, name it <code>docling-json-to-milvus</code>, and upload the file. Then use <strong>Create run</strong> and keep all defaults.</p>
+<p><strong>Option B (notebook):</strong> in the notebook, set <code>RUN_PIPELINE = True</code> in the last code cell and run it.</p>
+<p>The defaults work as-is in the workshop:</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>artifact_bucket</code></td>
+<td><em>(empty)</em></td>
+<td>Empty means use your namespace name, which is your DSPA bucket</td>
+</tr>
+<tr>
+<td><code>docling_json_key</code></td>
+<td><em>(empty)</em></td>
+<td>Empty means <strong>sweep</strong> every Docling JSON in your project. Set it to one S3 key to ingest a single document.</td>
+</tr>
+<tr>
+<td><code>milvus_host</code> / <code>milvus_port</code></td>
+<td><code>vectordb-milvus</code> / <code>19530</code></td>
+<td>Your Milvus</td>
+</tr>
+<tr>
+<td><code>collection_name</code></td>
+<td><code>knowledge_base</code></td>
+<td>Target collection (created if missing, never dropped)</td>
+</tr>
+<tr>
+<td><code>embedding_model</code></td>
+<td><code>sentence-transformers/all-MiniLM-L6-v2</code></td>
+<td>Must match the model used at query time</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td><code>256</code></td>
+<td>Maximum chunk size in tokens</td>
+</tr>
+</tbody>
+</table>
+<p>Re-running is safe: chunk IDs are derived from the PDF's content hash, so the same PDF is <strong>updated, not duplicated</strong>. Upload more PDFs (module 3), then re-run to add them.</p>
+<h3 id="3-run-the-notebook">3. Run the notebook</h3>
+<p>Open <code>04-01-kb-and-incidents-rag.ipynb</code> and run the cells in order. Enter your LiteLLM key when prompted, or set it in the environment variable <code>LITELLM_API_KEY</code>. To try another model, change <code>MODEL_NAME</code> (the options are listed in the comment above it), or call <code>ask(&quot;...&quot;, model=&quot;qwen3-14b&quot;)</code>.</p>
+<h3 id="4-optional-remove-documents-from-the-knowledge-base">4. (Optional) Remove documents from the knowledge base</h3>
+<p>Open <code>04-02-manage-knowledge-base.ipynb</code>. The first cell lists every document in <code>knowledge_base</code> with its chunk count and its versions (<code>s3_key</code>). Then choose an option:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Use it to</th>
+<th>Set</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A. Delete one document</strong></td>
+<td>Remove every chunk of one PDF</td>
+<td><code>DOCUMENT = &quot;&lt;file name&gt;&quot;</code></td>
+</tr>
+<tr>
+<td><strong>B. Delete one version</strong></td>
+<td>Remove an outdated upload of a file name that was uploaded more than once (see P6)</td>
+<td><code>VERSION_S3_KEY = &quot;&lt;s3_key from the list&gt;&quot;</code></td>
+</tr>
+<tr>
+<td><strong>C. Empty the collection</strong></td>
+<td>Remove all chunks but keep the collection, schema and index</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>D. Drop the collection</strong></td>
+<td>Remove the collection entirely; the next pipeline run recreates it</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>E. Forget the sources</strong> (optional, after A–D)</td>
+<td>Delete the Docling JSON artifacts, and optionally the PDFs (<code>ALSO_DELETE_PDFS = True</code>), for what you just deleted</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Every option runs in <strong>preview</strong> first (<code>DRY_RUN = True</code>). Set <code>DRY_RUN = False</code> and run the cell again to delete. The last two cells verify the result: what is left in <code>knowledge_base</code>, and which Docling artifacts the next sweep would ingest.</p>
+<blockquote>
+<p><strong>Important:</strong> deleting chunks from Milvus does not delete the pipeline's input. The <code>docling-json-to-milvus</code> sweep re-ingests every Docling JSON still in your pipelines bucket, so a document deleted with A–D <strong>comes back on the next run</strong> unless you also run option E. Option E works on what you deleted in the same notebook session. Deleting from S3 cannot be undone.</p>
+</blockquote>
+<hr>
+<h2 id="pre-session-checklist-instructor">Pre-session checklist (instructor)</h2>
+<p>Run from a laptop with <code>oc</code> logged in as cluster-admin. Repeat for every attendee namespace (<code>user1</code> … <code>userN</code>).</p>
+<pre class="hljs"><code><div><span class="hljs-built_in">cd</span> lab-content/extended/ops
+<span class="hljs-keyword">for</span> NS <span class="hljs-keyword">in</span> $(oc get ns -o name | grep -oE <span class="hljs-string">&#x27;user[0-9]+$&#x27;</span>); <span class="hljs-keyword">do</span>
+  oc apply -n <span class="hljs-string">&quot;<span class="hljs-variable">$NS</span>&quot;</span> -f milvus-etcd-compactor.yaml   <span class="hljs-comment"># P2: prevent etcd from filling up</span>
+  ./healthcheck.sh <span class="hljs-string">&quot;<span class="hljs-variable">$NS</span>&quot;</span> || <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;&gt;&gt;&gt; <span class="hljs-variable">$NS</span> needs attention&quot;</span>
+<span class="hljs-keyword">done</span>
+</div></code></pre>
+<p>What a healthy namespace looks like:</p>
+<pre class="hljs"><code><div>== user1: Milvus etcd (P2)
+OK   no etcd alarm
+OK   etcd dbSize=355 MiB, inUse=18 MiB (quota 2048 MiB)
+OK   compactor CronJob present (last run: ...)
+== user1: pods
+OK   app.kubernetes.io/name=etcd ready
+OK   app.kubernetes.io/name=milvus ready
+OK   app=my-workbench ready
+== user1: Milvus collections (P3)
+OK   servicenow_incidents: rows=4 state=Loaded
+OK   knowledge_base: rows=5 state=Loaded
+== shared event chain (module 3)
+OK   Knative trigger ready
+OK   kfp-s3-trigger ready
+OK   minio-event-bridge ready
+</div></code></pre>
+<p>Before attendees reach module 2, <code>servicenow_incidents</code> and <code>knowledge_base</code> show as <code>WARN ... missing</code>; that is expected. For any <code>FAIL</code>, use the matching problem below.</p>
+<hr>
+<h2 id="known-problems-diagnose--fix--verify">Known problems: diagnose → fix → verify</h2>
+<p>All of these were observed on a live workshop cluster (RHDP, OpenShift AI, Milvus 2.3.10) on 2026-12-26.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Problem</th>
+<th>Impact</th>
+<th>Severity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>P1</td>
+<td>Module 3 PDF pipeline never writes to Milvus</td>
+<td>PDFs are not searchable by RAG</td>
+<td>Design gap (fixed by this folder)</td>
+</tr>
+<tr>
+<td>P2</td>
+<td>Milvus etcd fills its 2 GB quota after about 4 h</td>
+<td><strong>All Milvus writes fail</strong>; Milvus may restart</td>
+<td>High</td>
+</tr>
+<tr>
+<td>P3</td>
+<td>A collection is stuck at &quot;Loading&quot; after a cluster stop/start</td>
+<td>RAG notebook queries fail</td>
+<td>High</td>
+</tr>
+<tr>
+<td>P4</td>
+<td>Re-running a pipeline from the dashboard is a cache hit</td>
+<td>&quot;Succeeded&quot; but nothing was rebuilt</td>
+<td>Medium (misleading)</td>
+</tr>
+<tr>
+<td>P5</td>
+<td>Lab text and deployed setup differ</td>
+<td>Confusing explanations</td>
+<td>Low</td>
+</tr>
+<tr>
+<td>P6</td>
+<td>Re-uploading a changed PDF with the same name keeps old chunks</td>
+<td>Stale answers</td>
+<td>Low</td>
+</tr>
+</tbody>
+</table>
+<h3 id="p1-module-3-pdf-pipeline-never-writes-to-milvus">P1: Module 3 PDF pipeline never writes to Milvus</h3>
+<p><strong>Symptom.</strong> After uploading a PDF in module 3, only <code>servicenow_incidents</code> exists in Milvus. The RAG notebook knows nothing about the PDF.</p>
+<p><strong>Cause.</strong> <code>lab-content/2.1/simple-pdf-processing-pipeline.yaml</code> (internal name <code>pdf-to-docling-debug-pipeline</code>) has only two steps: <code>download-pdf-from-s3</code> and <code>process-pdf-with-docling</code>. The Docling output is saved as a KFP artifact in <code>s3://&lt;user&gt;/pdf-to-docling-debug-pipeline/&lt;run&gt;/process-pdf-with-docling/&lt;id&gt;/docling_output_json</code>, and no step chunks, embeds or inserts it. The image (<code>quay.io/cnuland/docling-pipeline</code>) already contains <code>pymilvus</code> and <code>sentence-transformers</code>; the code simply never uses them.</p>
+<p><strong>Fix.</strong> Run the <code>docling-json-to-milvus</code> pipeline from this folder (participant step 2).</p>
+<p><strong>Verify.</strong></p>
+<pre class="hljs"><code><div>oc <span class="hljs-built_in">exec</span> -n &lt;user&gt; my-workbench-0 -c my-workbench -- python3 -c <span class="hljs-string">&quot;
+from pymilvus import MilvusClient
+c = MilvusClient(uri=&#x27;http://vectordb-milvus:19530&#x27;)
+print(c.get_collection_stats(&#x27;knowledge_base&#x27;), c.get_load_state(&#x27;knowledge_base&#x27;))
+print(c.query(&#x27;knowledge_base&#x27;, filter=&#x27;chunk_id != \&quot;\&quot;&#x27;, output_fields=[&#x27;source_file&#x27;,&#x27;pages&#x27;], limit=10))&quot;</span>
+</div></code></pre>
+<p>Expected: <code>row_count</code> &gt; 0, state <code>Loaded</code>, and <code>source_file</code> values matching the PDF names you uploaded.</p>
+<h3 id="p2-milvus-etcd-fills-its-quota-mvcc-database-space-exceeded">P2: Milvus etcd fills its quota (<code>mvcc: database space exceeded</code>)</h3>
+<p><strong>Symptom.</strong> Pipeline steps or notebooks that write to Milvus fail with:</p>
+<pre class="hljs"><code><div>MilvusException: (code=65535, message=etcdserver: mvcc: database space exceeded)
+</div></code></pre>
+<p><code>./ops/healthcheck.sh &lt;user&gt;</code> shows <code>etcd alarm active: ... alarm:NOSPACE</code> or <code>dbSize</code> near 2048 MiB.</p>
+<p><strong>Cause.</strong> The lab's etcd StatefulSet (<code>services/milvus/deployment.yaml</code>, image <code>milvusdb/etcd:3.5.5-r4</code>) runs <strong>without auto-compaction</strong>. Milvus writes about 200 etcd revisions per second (time ticks, sessions, checkpoints), adding roughly <strong>500 MB of history per hour</strong>. At the 2 GB default quota etcd raises a <code>NOSPACE</code> alarm and becomes read-only, so a clean etcd fills in about <strong>4 hours</strong>. The upstream Milvus Helm chart avoids this by enabling auto-compaction.</p>
+<p><strong>Prevent (recommended, before every session).</strong> Install the compactor CronJob in each user namespace. Every 15 minutes it compacts etcd history; it never defragments, so Milvus is not disturbed. The file size stops growing because new writes reuse the freed space.</p>
+<pre class="hljs"><code><div>oc apply -n &lt;user&gt; -f ops/milvus-etcd-compactor.yaml
+oc create job -n &lt;user&gt; --from=cronjob/milvus-etcd-compactor etcd-compact-now   <span class="hljs-comment"># optional: run once now</span>
+oc logs -n &lt;user&gt; job/etcd-compact-now
+</div></code></pre>
+<p>ArgoCD does not prune this CronJob, because it is not part of any ArgoCD application.</p>
+<p><strong>Recover (alarm already raised).</strong> Compaction alone does not clear the alarm, because the database file is still over the quota. A defragment is needed as well:</p>
+<pre class="hljs"><code><div>NS=&lt;user&gt;
+oc <span class="hljs-built_in">exec</span> -n <span class="hljs-variable">$NS</span> vectordb-etcd-0 -- sh -c <span class="hljs-string">&#x27;
+  R=$(etcdctl endpoint status -w json | sed -E &quot;s/.*\&quot;revision\&quot;:([0-9]+).*/\1/&quot;)
+  etcdctl compact $R --physical --command-timeout=300s
+  etcdctl defrag --command-timeout=300s
+  etcdctl alarm disarm
+  etcdctl alarm list; etcdctl endpoint status -w table&#x27;</span>
+</div></code></pre>
+<ul>
+<li>If <code>compact</code> prints <code>context deadline exceeded</code>, the compaction is still running on the server. Wait 30 seconds and run <code>etcdctl defrag</code> again.</li>
+<li>Defragmenting a 2 GB database blocks etcd for a while. <strong>Milvus may lose its etcd lease and restart once</strong>, which is expected. Wait until it is ready again: <code>oc get pods -n $NS -l app.kubernetes.io/name=milvus -w</code>.</li>
+<li>Then install the CronJob (above) so the problem does not come back.</li>
+</ul>
+<p><strong>Verify.</strong></p>
+<ul>
+<li><code>./ops/healthcheck.sh &lt;user&gt;</code> shows <code>no etcd alarm</code>, <code>dbSize</code> well below 2048 MiB, and <code>compactor CronJob present</code>.</li>
+<li>Measure twice, about 10 minutes apart: <code>dbSize</code> should stay flat while <code>dbSizeInUse</code> stays small.<pre class="hljs"><code><div>oc <span class="hljs-built_in">exec</span> -n &lt;user&gt; vectordb-etcd-0 -- etcdctl endpoint status -w json | grep -oE <span class="hljs-string">&#x27;&quot;dbSize(InUse)?&quot;:[0-9]+&#x27;</span>
+</div></code></pre>
+</li>
+<li>If Milvus restarted, check P3.</li>
+</ul>
+<p><strong>Permanent fix (upstream, untested here).</strong> Add <code>ETCD_AUTO_COMPACTION_MODE=revision</code>, <code>ETCD_AUTO_COMPACTION_RETENTION=1000</code> and <code>ETCD_QUOTA_BACKEND_BYTES=4294967296</code> to the etcd container in <code>services/milvus/deployment.yaml</code>. On RHDP clusters the per-user Milvus is deployed by the ArgoCD app <code>&lt;user&gt;-milvus</code> with self-heal enabled, pointing at the upstream <code>cnuland/hello-chris-rag-pipeline</code> repo. The change therefore has to land in that repo, or in a fork that the automation points to. A manual patch on the cluster may be reverted.</p>
+<h3 id="p3-a-collection-is-stuck-at-loading-after-a-cluster-stopstart">P3: A collection is stuck at &quot;Loading&quot; after a cluster stop/start</h3>
+<p><strong>Symptom.</strong> <code>get_load_state('servicenow_incidents')</code> returns <code>Loading</code> with <code>progress: 50</code> and never finishes. Queries fail with <code>collection not loaded</code>. The Milvus log repeats:</p>
+<pre class="hljs"><code><div>failed to read files/stats_log/&lt;collection&gt;/&lt;partition&gt;/&lt;segment&gt;/100/1: NoSuchKey
+</div></code></pre>
+<p><strong>Cause (observed, root cause not confirmed).</strong> Milvus keeps segment files in the shared MinIO bucket <code>milvus</code> (path <code>files/</code>). After the cluster was stopped and resumed, that bucket was empty, although the etcd metadata still referenced the files. While Milvus keeps running it serves the data from memory. After any Milvus restart (cluster resume, P2 recovery) it cannot reload the collection. The other MinIO buckets kept their data.</p>
+<p><strong>Fix.</strong> Rebuild the affected collection.</p>
+<ul>
+<li><strong><code>servicenow_incidents</code>:</strong> run the module 2 pipeline <strong>with the cache bypassed</strong> (see P4):<pre class="hljs"><code><div>oc <span class="hljs-built_in">exec</span> -i -n &lt;user&gt; my-workbench-0 -c my-workbench -- python3 - &lt; ops/rebuild_servicenow_incidents.py
+</div></code></pre>
+You can also run it from a workbench Terminal with <code>python3 ops/rebuild_servicenow_incidents.py</code>. It drops and recreates the collection from the mock API (4 incidents).</li>
+<li><strong><code>knowledge_base</code>:</strong> drop the collection, then re-run <code>docling-json-to-milvus</code> (participant step 2). The Docling JSON artifacts are still in the DSPA bucket, so nothing is lost.<pre class="hljs"><code><div>oc <span class="hljs-built_in">exec</span> -n &lt;user&gt; my-workbench-0 -c my-workbench -- python3 -c <span class="hljs-string">&quot;from pymilvus import MilvusClient; MilvusClient(uri=&#x27;http://vectordb-milvus:19530&#x27;).drop_collection(&#x27;knowledge_base&#x27;)&quot;</span>
+</div></code></pre>
+</li>
+</ul>
+<p><strong>Verify.</strong> <code>./ops/healthcheck.sh &lt;user&gt;</code> shows <code>OK servicenow_incidents: rows=4 state=Loaded</code> (and the same for <code>knowledge_base</code>). The collection ID changes, which confirms it really was recreated:</p>
+<pre class="hljs"><code><div>oc <span class="hljs-built_in">exec</span> -n &lt;user&gt; my-workbench-0 -c my-workbench -- python3 -c <span class="hljs-string">&quot;
+from pymilvus import MilvusClient; c = MilvusClient(uri=&#x27;http://vectordb-milvus:19530&#x27;)
+print(c.describe_collection(&#x27;servicenow_incidents&#x27;)[&#x27;collection_id&#x27;])&quot;</span>
+</div></code></pre>
+<p>To confirm data is being persisted now, check that MinIO bucket <code>milvus</code> contains objects:</p>
+<pre class="hljs"><code><div>oc <span class="hljs-built_in">exec</span> -n &lt;user&gt; my-workbench-0 -c my-workbench -- python3 -c <span class="hljs-string">&quot;
+import boto3; s3 = boto3.client(&#x27;s3&#x27;, endpoint_url=&#x27;http://minio.minio.svc.cluster.local:9000&#x27;, aws_access_key_id=&#x27;minio&#x27;, aws_secret_access_key=&#x27;minio123&#x27;)
+print(s3.list_objects_v2(Bucket=&#x27;milvus&#x27;).get(&#x27;KeyCount&#x27;))&quot;</span>
+</div></code></pre>
+<h3 id="p4-re-running-a-pipeline-from-the-dashboard-is-a-cache-hit">P4: Re-running a pipeline from the dashboard is a cache hit</h3>
+<p><strong>Symptom.</strong> A re-run of <code>servicenow-ticket-ingestion</code> (module 2) shows <strong>Succeeded</strong> within seconds, but Milvus is unchanged. Only <code>...-system-dag-driver-*</code> and <code>...-system-container-driver-*</code> pods appear; there are <strong>no <code>...-system-container-impl-*</code> pods</strong>.</p>
+<p><strong>Cause.</strong> The lab's compiled pipelines leave KFP step caching on (<code>cachingOptions: {}</code>). With the same inputs, KFP reuses the previous outputs and skips execution. Passing <code>enable_caching=False</code> to <code>kfp.Client().run_pipeline(pipeline_id=...)</code> has <strong>no effect</strong> on an already-uploaded pipeline. It only works when you submit the YAML file itself.</p>
+<p><strong>Fix.</strong> Submit the pipeline file with caching disabled, as <code>ops/rebuild_servicenow_incidents.py</code> does:</p>
+<pre class="hljs"><code><div>client.create_run_from_pipeline_package(<span class="hljs-string">&quot;&lt;path&gt;/api_to_milvus_pipeline.yaml&quot;</span>, arguments={...}, enable_caching=<span class="hljs-literal">False</span>)
+</div></code></pre>
+<p>The <code>docling-json-to-milvus</code> pipeline in this folder disables caching on its own tasks, so its dashboard re-runs always execute.</p>
+<p><strong>Verify.</strong> <code>impl</code> pods exist for the new run, and the collection ID changed (see P3):</p>
+<pre class="hljs"><code><div>oc get pods -n &lt;user&gt; --sort-by=.metadata.creationTimestamp | grep api-to-milvus | grep impl | <span class="hljs-built_in">tail</span> -2
+</div></code></pre>
+<h3 id="p5-lab-text-and-deployed-setup-differ">P5: Lab text and deployed setup differ</h3>
+<p>These are not errors in the environment, but worth knowing when you explain the architecture:</p>
+<table>
+<thead>
+<tr>
+<th>Lab text says</th>
+<th>What is deployed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Solution overview (1.3): a new PDF triggers a pipeline to &quot;process <strong>and index</strong>&quot; it</td>
+<td>The pipeline only parses (P1)</td>
+</tr>
+<tr>
+<td>3.2 step 3: a Knative <strong>KafkaSource</strong> consumes the event</td>
+<td>No KafkaSource. <code>minio-event-bridge</code> POSTs the CloudEvent directly to the Kafka-backed Knative Broker (<code>kafka-broker</code> in <code>rag-pipeline-workshop</code>), and the Trigger <code>minio-pdf-event-trigger</code> delivers it to <code>kfp-s3-trigger</code>.</td>
+</tr>
+<tr>
+<td>Pipeline imported as <code>simple-pdf-processing-pipeline</code></td>
+<td>Runs appear as <code>pdf-to-docling-debug-pipeline</code> (the internal name in the YAML)</td>
+</tr>
+</tbody>
+</table>
+<p>The actual event flow, verified: MinIO webhook → <code>minio-event-bridge</code> (CloudEvent <code>type=s3:ObjectCreated:Put</code>, <code>source=urn:minio:s3:::webhook</code>, extension <code>bucketname</code>) → Kafka Broker → Trigger → <code>kfp-s3-trigger</code>. That service maps <code>&lt;user&gt;-pdf-inbox</code> to <code>https://ds-pipeline-dspa.&lt;user&gt;.svc.cluster.local:8443</code>, then looks up the pipeline by display name and starts a run in the experiment &quot;S3 Triggered PDF Runs&quot;.</p>
+<p>To see this live:</p>
+<pre class="hljs"><code><div>oc logs -n rag-pipeline-workshop -l app=minio-event-bridge --<span class="hljs-built_in">tail</span>=20
+oc logs -n rag-pipeline-workshop -l serving.knative.dev/service=kfp-s3-trigger -c user-container --<span class="hljs-built_in">tail</span>=30
+</div></code></pre>
+<h3 id="p6-re-uploading-a-changed-pdf-with-the-same-name-keeps-old-chunks">P6: Re-uploading a changed PDF with the same name keeps old chunks</h3>
+<p><strong>Cause.</strong> Chunk IDs come from the PDF's content hash. A changed file is a new document, so the old version's chunks stay in <code>knowledge_base</code>.</p>
+<p><strong>Fix.</strong> Use <code>04-02-manage-knowledge-base.ipynb</code>, <strong>option B</strong>: delete the outdated version by its <code>s3_key</code>, then run <strong>option E</strong> so the next sweep does not re-add it. The first cell lists every version with its <code>s3_key</code>. The newest version is the one whose <code>docling_output_json</code> has the latest <code>LastModified</code> in the pipelines bucket. Without the notebook:</p>
+<pre class="hljs"><code><div>MilvusClient(uri=<span class="hljs-string">&quot;http://vectordb-milvus:19530&quot;</span>).delete(<span class="hljs-string">&quot;knowledge_base&quot;</span>, <span class="hljs-built_in">filter</span>=<span class="hljs-string">&#x27;s3_key == &quot;&lt;outdated s3_key&gt;&quot;&#x27;</span>)
+</div></code></pre>
+<p><strong>Verify.</strong> The notebook's first cell shows the document with <code>1 version(s)</code>. The last cell no longer lists the outdated <code>s3_key</code> among the artifacts the next sweep would ingest.</p>
+<hr>
+<h2 id="background-how-the-lab-code-reaches-the-workbench">Background: how the lab code reaches the workbench</h2>
+<p>The workbench image (<code>ic-workbench:1.2</code>) does not contain the lab code. RHDP provisions the lab from <code>rhpds/lb1768-intelligent-apps-rag-automation</code> through ArgoCD:</p>
+<ol>
+<li>The ArgoCD app <code>bootstrap-tenant-&lt;user&gt;</code> creates <code>workspace-&lt;user&gt;</code> from the Helm chart <code>tenant/workspace</code>.</li>
+<li>That chart creates the Notebook <code>my-workbench</code> (StatefulSet, PVC mounted at <code>/opt/app-root/src</code>), the DSPA, the PDF-inbox bucket, and a Job <strong><code>clone-repo</code></strong>.</li>
+<li><code>clone-repo</code> waits for the workbench pod, then runs <code>oc exec</code> into it:
+<code>git clone https://github.com/cnuland/hello-chris-rag-pipeline.git &amp;&amp; git checkout -B main 4427cc1</code>.</li>
+</ol>
+<p>The upstream repo is pinned to a commit, so changes in this fork reach participants only through the separate clone in participant step 1.</p>
+<h2 id="other-notes">Other notes</h2>
+<ul>
+<li>The pipeline reuses the image <code>quay.io/cnuland/docling-pipeline:latest</code> (pre-pulled on all nodes). It already contains docling, pymilvus and sentence-transformers. The first run downloads the embedding model from Hugging Face, so the cluster needs internet access, as the rest of the lab already does.</li>
+<li><code>docling-json-to-milvus</code> derives the artifact bucket from the pod's namespace. This works because the lab's DSPA bucket is named after the user (<code>DataSciencePipelinesApplication.spec.objectStorage.externalStorage.bucket</code>).</li>
+</ul>
+
+</body>
+</html>
