@@ -97,7 +97,7 @@ mock ServiceNow API ─► api-to-milvus pipeline ─► Milvus "servicenow_inci
 | `docling_json_to_milvus_pipeline.py` | KFP v2 source. Two steps: **collect** Docling JSON artifacts from the DSPA bucket, then **chunk** (Docling `HybridChunker`), **embed** (`all-MiniLM-L6-v2`, 384-d, the same model as `servicenow_incidents`) and **upsert** into Milvus `knowledge_base`. |
 | `docling_json_to_milvus_pipeline.yaml` | Compiled pipeline. Import it in the OpenShift AI dashboard. |
 | `04-01-kb-and-incidents-rag.ipynb` | Notebook: retrieve from `knowledge_base`, then from `servicenow_incidents`, then generate one cited answer with the LLM. Model names are listed in a comment so you can switch easily. |
-| `04-02-manage-knowledge-base.ipynb` | Notebook: list what is in `knowledge_base`, then delete **one document**, **one version** of a document, **all chunks** (keep the collection) or **drop** the collection. Optionally delete the sources too, so the next pipeline sweep does not re-add them. Preview (`DRY_RUN = True`) by default. |
+| `04-02-manage-knowledge-base.ipynb` | Notebook: list what is in `knowledge_base`, then delete **one document**, **one version** of a document, **all chunks** (keep the collection) or **drop** the collection. Optionally delete the sources too, so the next pipeline sweep does not re-add them. **Option F is a one-step reset**: all vectors plus all PDF-related files in S3. Preview (`DRY_RUN = True`) by default. |
 | `git-cheat-sheet-1.pdf`, `rhacs-reference-5-0-pdf.pdf` | Sample documents for the knowledge base: a 2-page Git CLI cheat sheet and the 76-page Red Hat Advanced Cluster Security `roxctl` reference. The questions in notebook 04-01 are answered from these. |
 | `ops/healthcheck.sh` | Read-only health check for one user namespace: etcd quota, pods, Milvus collections, event chain. |
 | `ops/milvus-etcd-compactor.yaml` | CronJob that keeps the Milvus etcd under its quota (problem P2). |
@@ -185,8 +185,16 @@ Open `04-02-manage-knowledge-base.ipynb`. The first cell lists every document in
 | **C. Empty the collection** | Remove all chunks but keep the collection, schema and index | |
 | **D. Drop the collection** | Remove the collection entirely; the next pipeline run recreates it | |
 | **E. Forget the sources** (optional, after A–D) | Delete the Docling JSON artifacts, and optionally the PDFs (`ALSO_DELETE_PDFS = True`), for what you just deleted | |
+| **F. Reset everything** | Return the project to "no PDFs uploaded yet" in one step: empty `knowledge_base` (or drop it with `DROP_COLLECTION = True`), and delete everything under `s3://<user>/pdf-to-docling-debug-pipeline/` and `s3://<user>/docling-json-to-milvus/`, plus all PDFs in `<user>-pdf-inbox`. Optionally (`ALSO_DELETE_RUNS = True`) also delete the runs in the experiments *S3 Triggered PDF Runs* and *Knowledge Base Ingestion*. `servicenow_incidents` and the module 2 pipeline files are not touched. | |
 
 Every option runs in **preview** first (`DRY_RUN = True`). Set `DRY_RUN = False` and run the cell again to delete. The last two cells verify the result: what is left in `knowledge_base`, and which Docling artifacts the next sweep would ingest.
+
+Option F prints a reset plan (chunk count, object counts per S3 location, PDF names, and run count if enabled), then a final check:
+```
+🧹 Reset done. knowledge_base: 0 | PDF-related S3 objects left: 0 | runs deleted: N
+✅ Clean
+```
+To start again afterwards, upload PDFs (step 2a) and re-run the ingestion pipeline (step 2b).
 
 > **Important:** deleting chunks from Milvus does not delete the pipeline's input. The `docling-json-to-milvus` sweep re-ingests every Docling JSON still in your pipelines bucket, so a document deleted with A–D **comes back on the next run** unless you also run option E. Option E works on what you deleted in the same notebook session. Deleting from S3 cannot be undone.
 
