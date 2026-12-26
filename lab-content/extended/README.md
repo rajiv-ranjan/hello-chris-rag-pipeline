@@ -26,6 +26,7 @@ mock ServiceNow API ─► api-to-milvus pipeline ─► Milvus "servicenow_inci
 | `docling_json_to_milvus_pipeline.py` | KFP v2 source. Two steps: **collect** Docling JSON artifacts from the DSPA bucket, then **chunk** (Docling `HybridChunker`), **embed** (`all-MiniLM-L6-v2`, 384-d, the same model as `servicenow_incidents`) and **upsert** into Milvus `knowledge_base`. |
 | `docling_json_to_milvus_pipeline.yaml` | Compiled pipeline. Import it in the OpenShift AI dashboard. |
 | `04-01-kb-and-incidents-rag.ipynb` | Notebook: retrieve from `knowledge_base`, then from `servicenow_incidents`, then generate one cited answer with the LLM. Model names are listed in a comment so you can switch easily. |
+| `04-02-manage-knowledge-base.ipynb` | Notebook: list what is in `knowledge_base`, then delete **one document**, **one version** of a document, **all chunks** (keep the collection) or **drop** the collection. Optionally delete the sources too, so the next pipeline sweep does not re-add them. Preview (`DRY_RUN = True`) by default. |
 | `ops/healthcheck.sh` | Read-only health check for one user namespace: etcd quota, pods, Milvus collections, event chain. |
 | `ops/milvus-etcd-compactor.yaml` | CronJob that keeps the Milvus etcd under its quota (problem P2). |
 | `ops/rebuild_servicenow_incidents.py` | Rebuilds the module 2 collection with the KFP cache bypassed (problems P3 and P4). |
@@ -74,6 +75,22 @@ Re-running is safe: chunk IDs are derived from the PDF's content hash, so the sa
 ### 3. Run the notebook
 
 Open `04-01-kb-and-incidents-rag.ipynb` and run the cells in order. Enter your LiteLLM key when prompted, or set it in the environment variable `LITELLM_API_KEY`. To try another model, change `MODEL_NAME` (the options are listed in the comment above it), or call `ask("...", model="qwen3-14b")`.
+
+### 4. (Optional) Remove documents from the knowledge base
+
+Open `04-02-manage-knowledge-base.ipynb`. The first cell lists every document in `knowledge_base` with its chunk count and its versions (`s3_key`). Then choose an option:
+
+| Option | Use it to | Set |
+|---|---|---|
+| **A. Delete one document** | Remove every chunk of one PDF | `DOCUMENT = "<file name>"` |
+| **B. Delete one version** | Remove an outdated upload of a file name that was uploaded more than once (see P6) | `VERSION_S3_KEY = "<s3_key from the list>"` |
+| **C. Empty the collection** | Remove all chunks but keep the collection, schema and index | |
+| **D. Drop the collection** | Remove the collection entirely; the next pipeline run recreates it | |
+| **E. Forget the sources** (optional, after A–D) | Delete the Docling JSON artifacts, and optionally the PDFs (`ALSO_DELETE_PDFS = True`), for what you just deleted | |
+
+Every option runs in **preview** first (`DRY_RUN = True`). Set `DRY_RUN = False` and run the cell again to delete. The last two cells verify the result: what is left in `knowledge_base`, and which Docling artifacts the next sweep would ingest.
+
+> **Important:** deleting chunks from Milvus does not delete the pipeline's input. The `docling-json-to-milvus` sweep re-ingests every Docling JSON still in your pipelines bucket, so a document deleted with A–D **comes back on the next run** unless you also run option E. Option E works on what you deleted in the same notebook session. Deleting from S3 cannot be undone.
 
 ---
 
@@ -258,12 +275,12 @@ oc logs -n rag-pipeline-workshop -l serving.knative.dev/service=kfp-s3-trigger -
 
 **Cause.** Chunk IDs come from the PDF's content hash. A changed file is a new document, so the old version's chunks stay in `knowledge_base`.
 
-**Fix.** Drop `knowledge_base` (command in P3) and re-run the pipeline. Alternatively, delete one file's chunks:
+**Fix.** Use `04-02-manage-knowledge-base.ipynb`, **option B**: delete the outdated version by its `s3_key`, then run **option E** so the next sweep does not re-add it. The first cell lists every version with its `s3_key`. The newest version is the one whose `docling_output_json` has the latest `LastModified` in the pipelines bucket. Without the notebook:
 ```python
-MilvusClient(uri="http://vectordb-milvus:19530").delete("knowledge_base", filter='source_file == "my.pdf"')
+MilvusClient(uri="http://vectordb-milvus:19530").delete("knowledge_base", filter='s3_key == "<outdated s3_key>"')
 ```
 
-**Verify.** Run the query in P1: each `source_file` appears only with its current content.
+**Verify.** The notebook's first cell shows the document with `1 version(s)`. The last cell no longer lists the outdated `s3_key` among the artifacts the next sweep would ingest.
 
 ---
 
