@@ -8,6 +8,75 @@ Module 3 (event-driven PDF ingestion) parses an uploaded PDF with Docling, but t
 
 This extension adds the missing step and a notebook that uses both sources.
 
+### Ingestion: how data reaches each Milvus collection
+
+Green boxes are this extension; everything else is the existing lab. Solid arrows are the data flow. Dotted arrows are the optional clean-up done by notebook 04-02.
+
+```mermaid
+flowchart LR
+    subgraph M3["Module 3 · event-driven PDF ingestion (existing lab)"]
+        UP(["Upload PDF"]) --> INBOX[("MinIO<br/>userN-pdf-inbox")]
+        INBOX -- "webhook<br/>PUT *.pdf" --> BRIDGE["minio-event-bridge<br/>builds CloudEvent"]
+        BRIDGE -- "HTTP POST" --> BROKER{{"Knative Kafka Broker"}}
+        BROKER -- "Trigger" --> KFPTRIG["kfp-s3-trigger<br/>Knative Service"]
+        KFPTRIG -- "start run on<br/>userN DSPA" --> PDFPIPE["KFP: simple-pdf-processing-pipeline<br/>download → Docling parse"]
+        PDFPIPE --> ART[("DSPA bucket userN<br/>docling_output_json")]
+    end
+
+    subgraph EXT["Extension · lab-content/extended"]
+        INGEST["KFP: docling-json-to-milvus<br/>collect → chunk → embed → upsert"]
+        MANAGE["04-02 notebook<br/>manage knowledge base"]
+    end
+
+    subgraph M2["Module 2 · API ingestion (existing lab)"]
+        API["Mock ServiceNow API"] --> APIPIPE["KFP: api-to-milvus pipeline<br/>fetch → embed → insert"]
+    end
+
+    subgraph MILVUS["Milvus · vectordb-milvus (userN)"]
+        KB[("knowledge_base<br/>PDF chunks")]
+        INC[("servicenow_incidents<br/>past tickets")]
+    end
+
+    ART -- "sweep all<br/>Docling JSON" --> INGEST --> KB
+    APIPIPE --> INC
+    MANAGE -. "delete document /<br/>version / all" .-> KB
+    MANAGE -. "option E:<br/>delete sources" .-> ART
+
+    classDef ext fill:#e8f4ea,stroke:#2e7d32,color:#1b3d1f
+    classDef store fill:#eef2fb,stroke:#3f51b5,color:#1a237e
+    class INGEST,MANAGE ext
+    class INBOX,ART,KB,INC store
+```
+
+### Query time: what notebook 04-01 does for each question
+
+The knowledge base is searched first (the primary source of truth), then the incident history (precedent). Both results go into separate, labelled sections of one prompt.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Participant
+    participant NB as 04-01 notebook
+    participant EM as Embedding model<br/>all-MiniLM-L6-v2
+    participant KB as Milvus<br/>knowledge_base
+    participant IN as Milvus<br/>servicenow_incidents
+    participant LLM as LLM via LiteLLM MaaS<br/>granite-4-0-h-tiny / qwen3-14b
+
+    U->>NB: question
+    NB->>EM: embed question
+    EM-->>NB: 384-dim vector
+    NB->>KB: similarity search (top-k)
+    KB-->>NB: PDF chunks + source_file, pages
+    NB->>IN: similarity search (top-k)
+    IN-->>NB: incidents + incident_pk, resolution
+    NB->>LLM: system prompt + KNOWLEDGE BASE + INCIDENT HISTORY + question
+    LLM-->>NB: streamed answer
+    NB-->>U: answer citing documents and incident numbers
+```
+
+<details>
+<summary>Plain-text version (for viewers without Mermaid support)</summary>
+
 ```
 PDF upload ─► MinIO ─► Kafka/Knative ─► kfp-s3-trigger ─► simple-pdf-processing-pipeline (Docling)   [existing lab]
                                                                  │ docling_output_json (KFP artifact)
@@ -18,6 +87,8 @@ mock ServiceNow API ─► api-to-milvus pipeline ─► Milvus "servicenow_inci
                                                           │                            │
                                                           └──► 04-01 notebook ◄────────┘ ─► LLM (MaaS)
 ```
+
+</details>
 
 ## Contents
 
