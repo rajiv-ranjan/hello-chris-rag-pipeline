@@ -124,12 +124,15 @@ deploymentSpec:
           Could not resolve original file name for {key}: {e}\")\n        return f\"\
           run-{parts[1] if len(parts) > 1 else 'unknown'}\"\n\n    count = 0\n   \
           \ with open(docling_bundle.path, \"w\", encoding=\"utf-8\") as out:\n  \
-          \      for key in keys:\n            try:\n                doc = json.loads(s3.get_object(Bucket=artifact_bucket,\
-          \ Key=key)[\"Body\"].read())\n            except Exception as e:\n     \
-          \           logging.error(f\"Skipping {key}: {e}\")\n                continue\n\
-          \            source_file = original_filename(key)\n            logging.info(f\"\
-          Collected {key} (source file: {source_file})\")\n            out.write(json.dumps({\"\
-          s3_key\": key, \"source_file\": source_file, \"document\": doc}, ensure_ascii=False)\
+          \      for key in keys:\n            try:\n                obj = s3.get_object(Bucket=artifact_bucket,\
+          \ Key=key)\n                doc = json.loads(obj[\"Body\"].read())\n   \
+          \         except Exception as e:\n                logging.error(f\"Skipping\
+          \ {key}: {e}\")\n                continue\n            source_file = original_filename(key)\n\
+          \            logging.info(f\"Collected {key} (source file: {source_file})\"\
+          )\n            out.write(json.dumps({\n                \"s3_key\": key,\n\
+          \                \"source_file\": source_file,\n                \"last_modified\"\
+          : obj[\"LastModified\"].isoformat(),  # used to keep the newest of identical\
+          \ uploads\n                \"document\": doc,\n            }, ensure_ascii=False)\
           \ + \"\\n\")\n            count += 1\n\n    logging.info(f\"Bundled {count}\
           \ document(s)\")\n    return count\n\n"
         image: quay.io/cnuland/docling-pipeline:latest
@@ -165,10 +168,15 @@ deploymentSpec:
           Chunk Docling documents, embed the chunks and upsert them into Milvus.\n\
           \n    The collection is created if missing and never dropped. Chunk IDs\
           \ are derived\n    from the PDF's binary hash + chunk index, so re-ingesting\
-          \ the same PDF updates\n    its rows instead of duplicating them.\n    \"\
-          \"\"\n    import os\n\n    # OpenShift runs with a random UID and a read-only\
-          \ HOME: send model caches to /tmp.\n    os.environ[\"HOME\"] = \"/tmp\"\n\
-          \    os.environ[\"HF_HOME\"] = \"/tmp/huggingface\"\n    os.environ[\"SENTENCE_TRANSFORMERS_HOME\"\
+          \ the same PDF updates\n    its rows instead of duplicating them.\n\n  \
+          \  Identical content uploaded more than once (e.g. under two file names)\
+          \ is\n    ingested once: the newest upload wins. This matters because Milvus\
+          \ does not\n    de-duplicate primary keys inside a single upsert batch -\
+          \ duplicates in one\n    batch would be stored twice (visible to search\
+          \ and count(*), hidden from query).\n    \"\"\"\n    import os\n\n    #\
+          \ OpenShift runs with a random UID and a read-only HOME: send model caches\
+          \ to /tmp.\n    os.environ[\"HOME\"] = \"/tmp\"\n    os.environ[\"HF_HOME\"\
+          ] = \"/tmp/huggingface\"\n    os.environ[\"SENTENCE_TRANSFORMERS_HOME\"\
           ] = \"/tmp/sentence-transformers\"\n\n    import hashlib\n    import json\n\
           \    import logging\n\n    from docling_core.transforms.chunker.hybrid_chunker\
           \ import HybridChunker\n    from docling_core.types.doc import DoclingDocument\n\
@@ -187,23 +195,31 @@ deploymentSpec:
           \ max_tokens=max_tokens, merge_peers=True)\n\n    model = SentenceTransformer(embedding_model,\
           \ device=\"cpu\")\n    embedding_dim = model.get_sentence_embedding_dimension()\n\
           \    logging.info(f\"Embedding model {embedding_model} loaded (dim={embedding_dim})\"\
-          )\n\n    rows = []  # (chunk_id, source_file, s3_key, headings, pages, text)\n\
-          \    with open(docling_bundle.path, encoding=\"utf-8\") as f:\n        for\
-          \ line in f:\n            item = json.loads(line)\n            doc = DoclingDocument.model_validate(item[\"\
-          document\"])\n            doc_hash = str(doc.origin.binary_hash) if doc.origin\
-          \ else hashlib.sha1(item[\"s3_key\"].encode()).hexdigest()\n           \
-          \ n = 0\n            for i, chunk in enumerate(chunker.chunk(dl_doc=doc)):\n\
-          \                text = chunker.contextualize(chunk=chunk)  # headings +\
-          \ chunk text\n                if not text.strip():\n                   \
-          \ continue\n                pages = sorted({p.page_no for it in chunk.meta.doc_items\
-          \ for p in (it.prov or [])})\n                rows.append((\n          \
-          \          hashlib.sha1(f\"{doc_hash}:{i}\".encode()).hexdigest(),\n   \
-          \                 clip(item[\"source_file\"], 512),\n                  \
-          \  clip(item[\"s3_key\"], 1024),\n                    clip(\" > \".join(chunk.meta.headings\
-          \ or []), 1024),\n                    clip(\",\".join(map(str, pages)),\
-          \ 256),\n                    clip(text, 8192),\n                ))\n   \
-          \             n += 1\n            logging.info(f\"{item['source_file']}:\
-          \ {n} chunk(s)\")\n\n    if not rows:\n        logging.warning(\"Nothing\
+          )\n\n    with open(docling_bundle.path, encoding=\"utf-8\") as f:\n    \
+          \    items = [json.loads(line) for line in f]\n    items.sort(key=lambda\
+          \ it: it.get(\"last_modified\", \"\"), reverse=True)  # newest first\n\n\
+          \    rows = {}  # chunk_id -> (chunk_id, source_file, s3_key, headings,\
+          \ pages, text); dict = no duplicate IDs\n    seen_hashes = {}  # doc_hash\
+          \ -> source_file already ingested in this run\n    for item in items:\n\
+          \        doc = DoclingDocument.model_validate(item[\"document\"])\n    \
+          \    doc_hash = str(doc.origin.binary_hash) if doc.origin else hashlib.sha1(item[\"\
+          s3_key\"].encode()).hexdigest()\n        if doc_hash in seen_hashes:\n \
+          \           logging.warning(f\"Skipping {item['source_file']} ({item['s3_key']}):\
+          \ identical content to the \"\n                            f\"newer upload\
+          \ {seen_hashes[doc_hash]} - ingested once under that name\")\n         \
+          \   continue\n        seen_hashes[doc_hash] = item[\"source_file\"]\n  \
+          \      n = 0\n        for i, chunk in enumerate(chunker.chunk(dl_doc=doc)):\n\
+          \            text = chunker.contextualize(chunk=chunk)  # headings + chunk\
+          \ text\n            if not text.strip():\n                continue\n   \
+          \         pages = sorted({p.page_no for it in chunk.meta.doc_items for p\
+          \ in (it.prov or [])})\n            chunk_id = hashlib.sha1(f\"{doc_hash}:{i}\"\
+          .encode()).hexdigest()\n            rows[chunk_id] = (\n               \
+          \ chunk_id,\n                clip(item[\"source_file\"], 512),\n       \
+          \         clip(item[\"s3_key\"], 1024),\n                clip(\" > \".join(chunk.meta.headings\
+          \ or []), 1024),\n                clip(\",\".join(map(str, pages)), 256),\n\
+          \                clip(text, 8192),\n            )\n            n += 1\n\
+          \        logging.info(f\"{item['source_file']}: {n} chunk(s)\")\n\n    rows\
+          \ = list(rows.values())\n    if not rows:\n        logging.warning(\"Nothing\
           \ to ingest.\")\n        return 0\n\n    embeddings = model.encode([r[5]\
           \ for r in rows], show_progress_bar=False).tolist()\n\n    # ---- Milvus\
           \ ---------------------------------------------------------------\n    connections.connect(\"\

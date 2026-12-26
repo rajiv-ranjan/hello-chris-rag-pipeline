@@ -92,13 +92,19 @@ def collect_docling_json(
     with open(docling_bundle.path, "w", encoding="utf-8") as out:
         for key in keys:
             try:
-                doc = json.loads(s3.get_object(Bucket=artifact_bucket, Key=key)["Body"].read())
+                obj = s3.get_object(Bucket=artifact_bucket, Key=key)
+                doc = json.loads(obj["Body"].read())
             except Exception as e:
                 logging.error(f"Skipping {key}: {e}")
                 continue
             source_file = original_filename(key)
             logging.info(f"Collected {key} (source file: {source_file})")
-            out.write(json.dumps({"s3_key": key, "source_file": source_file, "document": doc}, ensure_ascii=False) + "\n")
+            out.write(json.dumps({
+                "s3_key": key,
+                "source_file": source_file,
+                "last_modified": obj["LastModified"].isoformat(),  # used to keep the newest of identical uploads
+                "document": doc,
+            }, ensure_ascii=False) + "\n")
             count += 1
 
     logging.info(f"Bundled {count} document(s)")
@@ -119,6 +125,11 @@ def ingest_to_knowledge_base(
     The collection is created if missing and never dropped. Chunk IDs are derived
     from the PDF's binary hash + chunk index, so re-ingesting the same PDF updates
     its rows instead of duplicating them.
+
+    Identical content uploaded more than once (e.g. under two file names) is
+    ingested once: the newest upload wins. This matters because Milvus does not
+    de-duplicate primary keys inside a single upsert batch - duplicates in one
+    batch would be stored twice (visible to search and count(*), hidden from query).
     """
     import os
 
@@ -157,29 +168,39 @@ def ingest_to_knowledge_base(
     embedding_dim = model.get_sentence_embedding_dimension()
     logging.info(f"Embedding model {embedding_model} loaded (dim={embedding_dim})")
 
-    rows = []  # (chunk_id, source_file, s3_key, headings, pages, text)
     with open(docling_bundle.path, encoding="utf-8") as f:
-        for line in f:
-            item = json.loads(line)
-            doc = DoclingDocument.model_validate(item["document"])
-            doc_hash = str(doc.origin.binary_hash) if doc.origin else hashlib.sha1(item["s3_key"].encode()).hexdigest()
-            n = 0
-            for i, chunk in enumerate(chunker.chunk(dl_doc=doc)):
-                text = chunker.contextualize(chunk=chunk)  # headings + chunk text
-                if not text.strip():
-                    continue
-                pages = sorted({p.page_no for it in chunk.meta.doc_items for p in (it.prov or [])})
-                rows.append((
-                    hashlib.sha1(f"{doc_hash}:{i}".encode()).hexdigest(),
-                    clip(item["source_file"], 512),
-                    clip(item["s3_key"], 1024),
-                    clip(" > ".join(chunk.meta.headings or []), 1024),
-                    clip(",".join(map(str, pages)), 256),
-                    clip(text, 8192),
-                ))
-                n += 1
-            logging.info(f"{item['source_file']}: {n} chunk(s)")
+        items = [json.loads(line) for line in f]
+    items.sort(key=lambda it: it.get("last_modified", ""), reverse=True)  # newest first
 
+    rows = {}  # chunk_id -> (chunk_id, source_file, s3_key, headings, pages, text); dict = no duplicate IDs
+    seen_hashes = {}  # doc_hash -> source_file already ingested in this run
+    for item in items:
+        doc = DoclingDocument.model_validate(item["document"])
+        doc_hash = str(doc.origin.binary_hash) if doc.origin else hashlib.sha1(item["s3_key"].encode()).hexdigest()
+        if doc_hash in seen_hashes:
+            logging.warning(f"Skipping {item['source_file']} ({item['s3_key']}): identical content to the "
+                            f"newer upload {seen_hashes[doc_hash]} - ingested once under that name")
+            continue
+        seen_hashes[doc_hash] = item["source_file"]
+        n = 0
+        for i, chunk in enumerate(chunker.chunk(dl_doc=doc)):
+            text = chunker.contextualize(chunk=chunk)  # headings + chunk text
+            if not text.strip():
+                continue
+            pages = sorted({p.page_no for it in chunk.meta.doc_items for p in (it.prov or [])})
+            chunk_id = hashlib.sha1(f"{doc_hash}:{i}".encode()).hexdigest()
+            rows[chunk_id] = (
+                chunk_id,
+                clip(item["source_file"], 512),
+                clip(item["s3_key"], 1024),
+                clip(" > ".join(chunk.meta.headings or []), 1024),
+                clip(",".join(map(str, pages)), 256),
+                clip(text, 8192),
+            )
+            n += 1
+        logging.info(f"{item['source_file']}: {n} chunk(s)")
+
+    rows = list(rows.values())
     if not rows:
         logging.warning("Nothing to ingest.")
         return 0

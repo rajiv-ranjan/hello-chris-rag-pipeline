@@ -98,6 +98,7 @@ mock ServiceNow API ─► api-to-milvus pipeline ─► Milvus "servicenow_inci
 | `docling_json_to_milvus_pipeline.yaml` | Compiled pipeline. Import it in the OpenShift AI dashboard. |
 | `04-01-kb-and-incidents-rag.ipynb` | Notebook: retrieve from `knowledge_base`, then from `servicenow_incidents`, then generate one cited answer with the LLM. Model names are listed in a comment so you can switch easily. |
 | `04-02-manage-knowledge-base.ipynb` | Notebook: list what is in `knowledge_base`, then delete **one document**, **one version** of a document, **all chunks** (keep the collection) or **drop** the collection. Optionally delete the sources too, so the next pipeline sweep does not re-add them. Preview (`DRY_RUN = True`) by default. |
+| `git-cheat-sheet-1.pdf`, `rhacs-reference-5-0-pdf.pdf` | Sample documents for the knowledge base: a 2-page Git CLI cheat sheet and the 76-page Red Hat Advanced Cluster Security `roxctl` reference. The questions in notebook 04-01 are answered from these. |
 | `ops/healthcheck.sh` | Read-only health check for one user namespace: etcd quota, pods, Milvus collections, event chain. |
 | `ops/milvus-etcd-compactor.yaml` | CronJob that keeps the Milvus etcd under its quota (problem P2). |
 | `ops/rebuild_servicenow_incidents.py` | Rebuilds the module 2 collection with the KFP cache bypassed (problems P3 and P4). |
@@ -107,7 +108,7 @@ mock ServiceNow API ─► api-to-milvus pipeline ─► Milvus "servicenow_inci
 ## Prerequisites (in the workshop environment)
 
 - Module 2 completed: `servicenow_incidents` populated
-- Module 3 completed: at least one PDF uploaded to `<user>-pdf-inbox` and its `simple-pdf-processing-pipeline` run succeeded
+- Module 3 completed: the event-driven PDF flow works (upload to `<user>-pdf-inbox` starts a `simple-pdf-processing-pipeline` run). Step 2a uploads the sample PDFs.
 - Your LiteLLM API key (shown on the lab instructions page)
 - The instructor has run the [pre-session checklist](#pre-session-checklist-instructor)
 
@@ -124,9 +125,26 @@ git clone https://github.com/rajiv-ranjan/hello-chris-rag-pipeline.git rag-exten
 
 Open `rag-extended/lab-content/extended/` in the file browser. This is a separate folder from the lab's own `hello-chris-rag-pipeline` clone, so nothing in the original lab changes.
 
-### 2. Load your PDFs into the knowledge base
+### 2. Load the sample PDFs into the knowledge base
 
-**Option A (dashboard):** right-click `docling_json_to_milvus_pipeline.yaml`, then **Download**. In the OpenShift AI dashboard go to **Pipelines → Import pipeline**, name it `docling-json-to-milvus`, and upload the file. Then use **Create run** and keep all defaults.
+#### 2a. Upload the sample PDFs (module 3 event flow)
+
+In JupyterLab, right-click `git-cheat-sheet-1.pdf` and `rhacs-reference-5-0-pdf.pdf`, then **Download**. Upload both to your `<user>-pdf-inbox` bucket in the MinIO console, exactly as in module 3.2. Each upload starts one `simple-pdf-processing-pipeline` run (experiment *S3 Triggered PDF Runs*). Wait until both have **Succeeded**: about 2 minutes for the cheat sheet and about 4 minutes for the 76-page RHACS reference.
+
+You can also upload both from a workbench Terminal:
+```bash
+cd /opt/app-root/src/rag-extended/lab-content/extended
+python3 -c "
+import boto3
+ns = open('/var/run/secrets/kubernetes.io/serviceaccount/namespace').read().strip()
+s3 = boto3.client('s3', endpoint_url='http://minio.minio.svc.cluster.local:9000', aws_access_key_id='minio', aws_secret_access_key='minio123')
+for f in ['git-cheat-sheet-1.pdf', 'rhacs-reference-5-0-pdf.pdf']:
+    s3.upload_file(f, f'{ns}-pdf-inbox', f); print('uploaded', f)"
+```
+
+#### 2b. Run the ingestion pipeline
+
+**Option A (dashboard):** right-click `docling_json_to_milvus_pipeline.yaml`, then **Download**. In the OpenShift AI dashboard go to **Pipelines → Import pipeline**, name it `docling-json-to-milvus`, and upload the file. Then use **Create run** and keep all defaults. If you imported an earlier copy of this pipeline, upload the current file as a **new version** (pipeline → *Upload new version*); runs use the version you select.
 
 **Option B (notebook):** in the notebook, set `RUN_PIPELINE = True` in the last code cell and run it.
 
@@ -146,6 +164,15 @@ Re-running is safe: chunk IDs are derived from the PDF's content hash, so the sa
 ### 3. Run the notebook
 
 Open `04-01-kb-and-incidents-rag.ipynb` and run the cells in order. Enter your LiteLLM key when prompted, or set it in the environment variable `LITELLM_API_KEY`. To try another model, change `MODEL_NAME` (the options are listed in the comment above it), or call `ask("...", model="qwen3-14b")`.
+
+The notebook uses these sample questions (verified answers from `granite-4-0-h-tiny`):
+
+| Question | Answered from | Expected answer |
+|---|---|---|
+| *Can you tell me how to clone a git repo, as I'm getting errors from Git repo?* | `git-cheat-sheet-1.pdf` (top chunk: "Clone an existing repo: `git clone <url>`") | `git clone <url>` with an example |
+| *How to scan a image using roxctl command?* | `rhacs-reference-5-0-pdf.pdf`, pages 24–26 (*Image scanning by using the roxctl CLI*) | `roxctl image scan --image=<registry>/<image>` with options such as `--cluster`, `--output`, `--retries` |
+
+More questions are listed in a comment in the notebook. For these questions the incident history returns only distant, unrelated tickets (L2 distance ≈ 1.9). That is expected, and the model is told not to invent a connection.
 
 ### 4. (Optional) Remove documents from the knowledge base
 
@@ -213,6 +240,7 @@ All of these were observed on a live workshop cluster (RHDP, OpenShift AI, Milvu
 | P4 | Re-running a pipeline from the dashboard is a cache hit | "Succeeded" but nothing was rebuilt | Medium (misleading) |
 | P5 | Lab text and deployed setup differ | Confusing explanations | Low |
 | P6 | Re-uploading a changed PDF with the same name keeps old chunks | Stale answers | Low |
+| P7 | The same PDF content uploaded under two names was stored twice (fixed in the pipeline) | Duplicate search hits; deleted names reappear in results | Medium |
 
 ### P1: Module 3 PDF pipeline never writes to Milvus
 
@@ -352,6 +380,28 @@ MilvusClient(uri="http://vectordb-milvus:19530").delete("knowledge_base", filter
 ```
 
 **Verify.** The notebook's first cell shows the document with `1 version(s)`. The last cell no longer lists the outdated `s3_key` among the artifacts the next sweep would ingest.
+
+### P7: The same PDF content uploaded under two names was stored twice
+
+**Symptom.** Search (notebook 04-01) returns chunks labelled with a file name that a normal query, or the 04-02 listing, does not show. `count(*)` is higher than the number of chunks listed, and the 04-02 first cell prints `⚠️ N duplicate row(s)`. Seen when `git-cheat-sheet.pdf` and `git-cheat-sheet-1.pdf` (identical bytes) were both uploaded.
+
+**Cause.** Chunk IDs come from the PDF's content hash, so identical files produce identical chunk IDs. The first version of the pipeline sent both documents in **one upsert batch**, and Milvus 2.3 does not de-duplicate primary keys inside a single batch. It stored both rows. `query()` shows one row per ID, but search and `count(*)` see both. Milvus itself works correctly: delete followed by upsert of the same IDs, in separate calls, leaves no duplicates (verified).
+
+**Fix (in the pipeline, already applied).** `docling-json-to-milvus` now ingests identical content **once, under the newest upload's name**. It logs `Skipping <file> ... identical content to the newer upload <file>`, and it de-duplicates chunk IDs before every upsert. To clean up a collection written by the old version: in 04-02, run **option D** (drop), then re-run the current pipeline. If you imported the pipeline in the dashboard earlier, upload the current YAML as a new version first.
+
+**Verify.**
+- 04-02 first cell: no duplicate warning.
+- `count(*)` equals the number of unique chunk IDs:
+  ```bash
+  oc exec -n <user> my-workbench-0 -c my-workbench -- python3 -c "
+  from pymilvus import MilvusClient; m = MilvusClient(uri='http://vectordb-milvus:19530')
+  total = m.query('knowledge_base', filter='', output_fields=['count(*)'], consistency_level='Strong')[0]['count(*)']
+  unique = len(m.query('knowledge_base', filter='chunk_id != \"\"', output_fields=['chunk_id'], limit=16384, consistency_level='Strong'))
+  print('count(*)', total, 'unique', unique, 'OK' if total == unique else 'DUPLICATES')"
+  ```
+- The ingestion log of the run lists the skipped duplicate, if there was one.
+
+Note: if you delete the newest name (04-02 option A + E) while the other name's Docling output still exists, the next sweep ingests the content again under the other name.
 
 ---
 
