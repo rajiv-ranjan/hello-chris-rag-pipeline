@@ -1,2 +1,3 @@
 scripts/.env
 event-test-*.pdf
+*.DS_Store
