@@ -1,0 +1,30 @@
+# Keeps the lab's Milvus etcd below its 2 GB quota (see ../README.md, problem P2).
+# The etcd StatefulSet ships without auto-compaction; Milvus adds ~500 MB of etcd history per hour.
+# Compaction only (no defrag), so Milvus is not disturbed. Apply per user namespace:
+#   oc apply -n <user> -f milvus-etcd-compactor.yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: milvus-etcd-compactor
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: compact
+              image: docker.io/milvusdb/etcd:3.5.5-r4
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  export ETCDCTL_ENDPOINTS=http://vectordb-etcd-headless:2379
+                  REV=$(etcdctl endpoint status -w json | sed -E 's/.*"revision":([0-9]+).*/\1/')
+                  echo "Compacting etcd history up to revision $REV"
+                  etcdctl compact "$REV" --physical --command-timeout=300s
+                  etcdctl endpoint status -w table

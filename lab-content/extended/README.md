@@ -1,6 +1,6 @@
 # Extended lab: PDF knowledge base + incident history RAG
 
-An add-on to the *Building Intelligent Applications with Python and RAG* workshop. It changes no existing lab file; everything lives in this folder.
+An add-on to the *Building Intelligent Applications with Python and RAG* workshop. It changes no existing lab file; everything lives in this folder. It also records the environment problems found while testing the lab, with steps to fix and verify each one (see [Known problems](#known-problems-diagnose--fix--verify)).
 
 ## Why
 
@@ -26,6 +26,9 @@ mock ServiceNow API ─► api-to-milvus pipeline ─► Milvus "servicenow_inci
 | `docling_json_to_milvus_pipeline.py` | KFP v2 source. Two steps: **collect** Docling JSON artifacts from the DSPA bucket, then **chunk** (Docling `HybridChunker`), **embed** (`all-MiniLM-L6-v2`, 384-d, the same model as `servicenow_incidents`) and **upsert** into Milvus `knowledge_base`. |
 | `docling_json_to_milvus_pipeline.yaml` | Compiled pipeline. Import it in the OpenShift AI dashboard. |
 | `04-01-kb-and-incidents-rag.ipynb` | Notebook: retrieve from `knowledge_base`, then from `servicenow_incidents`, then generate one cited answer with the LLM. Model names are listed in a comment so you can switch easily. |
+| `ops/healthcheck.sh` | Read-only health check for one user namespace: etcd quota, pods, Milvus collections, event chain. |
+| `ops/milvus-etcd-compactor.yaml` | CronJob that keeps the Milvus etcd under its quota (problem P2). |
+| `ops/rebuild_servicenow_incidents.py` | Rebuilds the module 2 collection with the KFP cache bypassed (problems P3 and P4). |
 
 > The collection is named `knowledge_base` (underscore) because Milvus collection names allow only letters, digits and `_`.
 
@@ -34,6 +37,7 @@ mock ServiceNow API ─► api-to-milvus pipeline ─► Milvus "servicenow_inci
 - Module 2 completed: `servicenow_incidents` populated
 - Module 3 completed: at least one PDF uploaded to `<user>-pdf-inbox` and its `simple-pdf-processing-pipeline` run succeeded
 - Your LiteLLM API key (shown on the lab instructions page)
+- The instructor has run the [pre-session checklist](#pre-session-checklist-instructor)
 
 ## Participant steps
 
@@ -43,7 +47,7 @@ In JupyterLab: **Terminal**, then run:
 
 ```bash
 cd /opt/app-root/src
-git clone -b extended/knowledge-base https://github.com/rajiv-ranjan/hello-chris-rag-pipeline.git rag-extended
+git clone https://github.com/rajiv-ranjan/hello-chris-rag-pipeline.git rag-extended
 ```
 
 Open `rag-extended/lab-content/extended/` in the file browser. This is a separate folder from the lab's own `hello-chris-rag-pipeline` clone, so nothing in the original lab changes.
@@ -71,16 +75,210 @@ Re-running is safe: chunk IDs are derived from the PDF's content hash, so the sa
 
 Open `04-01-kb-and-incidents-rag.ipynb` and run the cells in order. Enter your LiteLLM key when prompted, or set it in the environment variable `LITELLM_API_KEY`. To try another model, change `MODEL_NAME` (the options are listed in the comment above it), or call `ask("...", model="qwen3-14b")`.
 
-## Instructor notes / known issues
+---
 
-- **KFP caching:** pipeline runs with the same inputs are cached. Re-running the module 2 `servicenow-ticket-ingestion` pipeline from the dashboard can finish "Succeeded" without executing anything, and therefore without rebuilding Milvus. To force a real run, submit the YAML with caching disabled:
-  `kfp.Client(...).create_run_from_pipeline_package("<path>/lab-content/3.5/api_to_milvus_pipeline.yaml", arguments={...}, enable_caching=False)`.
-  The pipeline in this folder disables caching on its own tasks.
-- **Milvus etcd fills up:** the lab's Milvus etcd (`vectordb-etcd`) runs without auto-compaction and reaches its 2 GB quota after roughly 16 hours. Every write then fails with `etcdserver: mvcc: database space exceeded`. One-off fix per user namespace:
+## Pre-session checklist (instructor)
+
+Run from a laptop with `oc` logged in as cluster-admin. Repeat for every attendee namespace (`user1` … `userN`).
+
+```bash
+cd lab-content/extended/ops
+for NS in $(oc get ns -o name | grep -oE 'user[0-9]+$'); do
+  oc apply -n "$NS" -f milvus-etcd-compactor.yaml   # P2: prevent etcd from filling up
+  ./healthcheck.sh "$NS" || echo ">>> $NS needs attention"
+done
+```
+
+What a healthy namespace looks like:
+
+```
+== user1: Milvus etcd (P2)
+OK   no etcd alarm
+OK   etcd dbSize=355 MiB, inUse=18 MiB (quota 2048 MiB)
+OK   compactor CronJob present (last run: ...)
+== user1: pods
+OK   app.kubernetes.io/name=etcd ready
+OK   app.kubernetes.io/name=milvus ready
+OK   app=my-workbench ready
+== user1: Milvus collections (P3)
+OK   servicenow_incidents: rows=4 state=Loaded
+OK   knowledge_base: rows=5 state=Loaded
+== shared event chain (module 3)
+OK   Knative trigger ready
+OK   kfp-s3-trigger ready
+OK   minio-event-bridge ready
+```
+
+Before attendees reach module 2, `servicenow_incidents` and `knowledge_base` show as `WARN ... missing`; that is expected. For any `FAIL`, use the matching problem below.
+
+---
+
+## Known problems: diagnose → fix → verify
+
+All of these were observed on a live workshop cluster (RHDP, OpenShift AI, Milvus 2.3.10) on 2026-12-26.
+
+| # | Problem | Impact | Severity |
+|---|---|---|---|
+| P1 | Module 3 PDF pipeline never writes to Milvus | PDFs are not searchable by RAG | Design gap (fixed by this folder) |
+| P2 | Milvus etcd fills its 2 GB quota after about 4 h | **All Milvus writes fail**; Milvus may restart | High |
+| P3 | A collection is stuck at "Loading" after a cluster stop/start | RAG notebook queries fail | High |
+| P4 | Re-running a pipeline from the dashboard is a cache hit | "Succeeded" but nothing was rebuilt | Medium (misleading) |
+| P5 | Lab text and deployed setup differ | Confusing explanations | Low |
+| P6 | Re-uploading a changed PDF with the same name keeps old chunks | Stale answers | Low |
+
+### P1: Module 3 PDF pipeline never writes to Milvus
+
+**Symptom.** After uploading a PDF in module 3, only `servicenow_incidents` exists in Milvus. The RAG notebook knows nothing about the PDF.
+
+**Cause.** `lab-content/2.1/simple-pdf-processing-pipeline.yaml` (internal name `pdf-to-docling-debug-pipeline`) has only two steps: `download-pdf-from-s3` and `process-pdf-with-docling`. The Docling output is saved as a KFP artifact in `s3://<user>/pdf-to-docling-debug-pipeline/<run>/process-pdf-with-docling/<id>/docling_output_json`, and no step chunks, embeds or inserts it. The image (`quay.io/cnuland/docling-pipeline`) already contains `pymilvus` and `sentence-transformers`; the code simply never uses them.
+
+**Fix.** Run the `docling-json-to-milvus` pipeline from this folder (participant step 2).
+
+**Verify.**
+```bash
+oc exec -n <user> my-workbench-0 -c my-workbench -- python3 -c "
+from pymilvus import MilvusClient
+c = MilvusClient(uri='http://vectordb-milvus:19530')
+print(c.get_collection_stats('knowledge_base'), c.get_load_state('knowledge_base'))
+print(c.query('knowledge_base', filter='chunk_id != \"\"', output_fields=['source_file','pages'], limit=10))"
+```
+Expected: `row_count` > 0, state `Loaded`, and `source_file` values matching the PDF names you uploaded.
+
+### P2: Milvus etcd fills its quota (`mvcc: database space exceeded`)
+
+**Symptom.** Pipeline steps or notebooks that write to Milvus fail with:
+```
+MilvusException: (code=65535, message=etcdserver: mvcc: database space exceeded)
+```
+`./ops/healthcheck.sh <user>` shows `etcd alarm active: ... alarm:NOSPACE` or `dbSize` near 2048 MiB.
+
+**Cause.** The lab's etcd StatefulSet (`services/milvus/deployment.yaml`, image `milvusdb/etcd:3.5.5-r4`) runs **without auto-compaction**. Milvus writes about 200 etcd revisions per second (time ticks, sessions, checkpoints), adding roughly **500 MB of history per hour**. At the 2 GB default quota etcd raises a `NOSPACE` alarm and becomes read-only, so a clean etcd fills in about **4 hours**. The upstream Milvus Helm chart avoids this by enabling auto-compaction.
+
+**Prevent (recommended, before every session).** Install the compactor CronJob in each user namespace. Every 15 minutes it compacts etcd history; it never defragments, so Milvus is not disturbed. The file size stops growing because new writes reuse the freed space.
+```bash
+oc apply -n <user> -f ops/milvus-etcd-compactor.yaml
+oc create job -n <user> --from=cronjob/milvus-etcd-compactor etcd-compact-now   # optional: run once now
+oc logs -n <user> job/etcd-compact-now
+```
+ArgoCD does not prune this CronJob, because it is not part of any ArgoCD application.
+
+**Recover (alarm already raised).** Compaction alone does not clear the alarm, because the database file is still over the quota. A defragment is needed as well:
+```bash
+NS=<user>
+oc exec -n $NS vectordb-etcd-0 -- sh -c '
+  R=$(etcdctl endpoint status -w json | sed -E "s/.*\"revision\":([0-9]+).*/\1/")
+  etcdctl compact $R --physical --command-timeout=300s
+  etcdctl defrag --command-timeout=300s
+  etcdctl alarm disarm
+  etcdctl alarm list; etcdctl endpoint status -w table'
+```
+- If `compact` prints `context deadline exceeded`, the compaction is still running on the server. Wait 30 seconds and run `etcdctl defrag` again.
+- Defragmenting a 2 GB database blocks etcd for a while. **Milvus may lose its etcd lease and restart once**, which is expected. Wait until it is ready again: `oc get pods -n $NS -l app.kubernetes.io/name=milvus -w`.
+- Then install the CronJob (above) so the problem does not come back.
+
+**Verify.**
+- `./ops/healthcheck.sh <user>` shows `no etcd alarm`, `dbSize` well below 2048 MiB, and `compactor CronJob present`.
+- Measure twice, about 10 minutes apart: `dbSize` should stay flat while `dbSizeInUse` stays small.
   ```bash
-  oc exec -n <user> vectordb-etcd-0 -- sh -c 'R=$(etcdctl endpoint status -w json | sed -E "s/.*\"revision\":([0-9]+).*/\1/"); etcdctl compact $R --physical; etcdctl defrag --command-timeout=120s; etcdctl alarm disarm'
+  oc exec -n <user> vectordb-etcd-0 -- etcdctl endpoint status -w json | grep -oE '"dbSize(InUse)?":[0-9]+'
   ```
-  Milvus may restart once while this runs. The permanent fix is `ETCD_AUTO_COMPACTION_MODE=revision`, `ETCD_AUTO_COMPACTION_RETENTION=1000` and `ETCD_QUOTA_BACKEND_BYTES=4294967296` on the etcd StatefulSet in `services/milvus/deployment.yaml`. That is the same setting the upstream Milvus Helm chart uses.
-- **Milvus after a cluster stop/start:** in testing, `servicenow_incidents` was stuck at "Loading 50%" after the cluster resumed, because its segment files were missing from the shared MinIO `milvus` bucket. Re-running the module 2 pipeline **without cache** (see above) rebuilds it. Check this before a session with `utility.load_state("servicenow_incidents")`.
-- **Same file name, new content:** a re-uploaded PDF whose content changed is stored as a new document; the old version's chunks stay. Drop the collection to start clean: `utility.drop_collection("knowledge_base")`.
+- If Milvus restarted, check P3.
+
+**Permanent fix (upstream, untested here).** Add `ETCD_AUTO_COMPACTION_MODE=revision`, `ETCD_AUTO_COMPACTION_RETENTION=1000` and `ETCD_QUOTA_BACKEND_BYTES=4294967296` to the etcd container in `services/milvus/deployment.yaml`. On RHDP clusters the per-user Milvus is deployed by the ArgoCD app `<user>-milvus` with self-heal enabled, pointing at the upstream `cnuland/hello-chris-rag-pipeline` repo. The change therefore has to land in that repo, or in a fork that the automation points to. A manual patch on the cluster may be reverted.
+
+### P3: A collection is stuck at "Loading" after a cluster stop/start
+
+**Symptom.** `get_load_state('servicenow_incidents')` returns `Loading` with `progress: 50` and never finishes. Queries fail with `collection not loaded`. The Milvus log repeats:
+```
+failed to read files/stats_log/<collection>/<partition>/<segment>/100/1: NoSuchKey
+```
+
+**Cause (observed, root cause not confirmed).** Milvus keeps segment files in the shared MinIO bucket `milvus` (path `files/`). After the cluster was stopped and resumed, that bucket was empty, although the etcd metadata still referenced the files. While Milvus keeps running it serves the data from memory. After any Milvus restart (cluster resume, P2 recovery) it cannot reload the collection. The other MinIO buckets kept their data.
+
+**Fix.** Rebuild the affected collection.
+- **`servicenow_incidents`:** run the module 2 pipeline **with the cache bypassed** (see P4):
+  ```bash
+  oc exec -i -n <user> my-workbench-0 -c my-workbench -- python3 - < ops/rebuild_servicenow_incidents.py
+  ```
+  You can also run it from a workbench Terminal with `python3 ops/rebuild_servicenow_incidents.py`. It drops and recreates the collection from the mock API (4 incidents).
+- **`knowledge_base`:** drop the collection, then re-run `docling-json-to-milvus` (participant step 2). The Docling JSON artifacts are still in the DSPA bucket, so nothing is lost.
+  ```bash
+  oc exec -n <user> my-workbench-0 -c my-workbench -- python3 -c "from pymilvus import MilvusClient; MilvusClient(uri='http://vectordb-milvus:19530').drop_collection('knowledge_base')"
+  ```
+
+**Verify.** `./ops/healthcheck.sh <user>` shows `OK servicenow_incidents: rows=4 state=Loaded` (and the same for `knowledge_base`). The collection ID changes, which confirms it really was recreated:
+```bash
+oc exec -n <user> my-workbench-0 -c my-workbench -- python3 -c "
+from pymilvus import MilvusClient; c = MilvusClient(uri='http://vectordb-milvus:19530')
+print(c.describe_collection('servicenow_incidents')['collection_id'])"
+```
+To confirm data is being persisted now, check that MinIO bucket `milvus` contains objects:
+```bash
+oc exec -n <user> my-workbench-0 -c my-workbench -- python3 -c "
+import boto3; s3 = boto3.client('s3', endpoint_url='http://minio.minio.svc.cluster.local:9000', aws_access_key_id='minio', aws_secret_access_key='minio123')
+print(s3.list_objects_v2(Bucket='milvus').get('KeyCount'))"
+```
+
+### P4: Re-running a pipeline from the dashboard is a cache hit
+
+**Symptom.** A re-run of `servicenow-ticket-ingestion` (module 2) shows **Succeeded** within seconds, but Milvus is unchanged. Only `...-system-dag-driver-*` and `...-system-container-driver-*` pods appear; there are **no `...-system-container-impl-*` pods**.
+
+**Cause.** The lab's compiled pipelines leave KFP step caching on (`cachingOptions: {}`). With the same inputs, KFP reuses the previous outputs and skips execution. Passing `enable_caching=False` to `kfp.Client().run_pipeline(pipeline_id=...)` has **no effect** on an already-uploaded pipeline. It only works when you submit the YAML file itself.
+
+**Fix.** Submit the pipeline file with caching disabled, as `ops/rebuild_servicenow_incidents.py` does:
+```python
+client.create_run_from_pipeline_package("<path>/api_to_milvus_pipeline.yaml", arguments={...}, enable_caching=False)
+```
+The `docling-json-to-milvus` pipeline in this folder disables caching on its own tasks, so its dashboard re-runs always execute.
+
+**Verify.** `impl` pods exist for the new run, and the collection ID changed (see P3):
+```bash
+oc get pods -n <user> --sort-by=.metadata.creationTimestamp | grep api-to-milvus | grep impl | tail -2
+```
+
+### P5: Lab text and deployed setup differ
+
+These are not errors in the environment, but worth knowing when you explain the architecture:
+
+| Lab text says | What is deployed |
+|---|---|
+| Solution overview (1.3): a new PDF triggers a pipeline to "process **and index**" it | The pipeline only parses (P1) |
+| 3.2 step 3: a Knative **KafkaSource** consumes the event | No KafkaSource. `minio-event-bridge` POSTs the CloudEvent directly to the Kafka-backed Knative Broker (`kafka-broker` in `rag-pipeline-workshop`), and the Trigger `minio-pdf-event-trigger` delivers it to `kfp-s3-trigger`. |
+| Pipeline imported as `simple-pdf-processing-pipeline` | Runs appear as `pdf-to-docling-debug-pipeline` (the internal name in the YAML) |
+
+The actual event flow, verified: MinIO webhook → `minio-event-bridge` (CloudEvent `type=s3:ObjectCreated:Put`, `source=urn:minio:s3:::webhook`, extension `bucketname`) → Kafka Broker → Trigger → `kfp-s3-trigger`. That service maps `<user>-pdf-inbox` to `https://ds-pipeline-dspa.<user>.svc.cluster.local:8443`, then looks up the pipeline by display name and starts a run in the experiment "S3 Triggered PDF Runs".
+
+To see this live:
+```bash
+oc logs -n rag-pipeline-workshop -l app=minio-event-bridge --tail=20
+oc logs -n rag-pipeline-workshop -l serving.knative.dev/service=kfp-s3-trigger -c user-container --tail=30
+```
+
+### P6: Re-uploading a changed PDF with the same name keeps old chunks
+
+**Cause.** Chunk IDs come from the PDF's content hash. A changed file is a new document, so the old version's chunks stay in `knowledge_base`.
+
+**Fix.** Drop `knowledge_base` (command in P3) and re-run the pipeline. Alternatively, delete one file's chunks:
+```python
+MilvusClient(uri="http://vectordb-milvus:19530").delete("knowledge_base", filter='source_file == "my.pdf"')
+```
+
+**Verify.** Run the query in P1: each `source_file` appears only with its current content.
+
+---
+
+## Background: how the lab code reaches the workbench
+
+The workbench image (`ic-workbench:1.2`) does not contain the lab code. RHDP provisions the lab from `rhpds/lb1768-intelligent-apps-rag-automation` through ArgoCD:
+
+1. The ArgoCD app `bootstrap-tenant-<user>` creates `workspace-<user>` from the Helm chart `tenant/workspace`.
+2. That chart creates the Notebook `my-workbench` (StatefulSet, PVC mounted at `/opt/app-root/src`), the DSPA, the PDF-inbox bucket, and a Job **`clone-repo`**.
+3. `clone-repo` waits for the workbench pod, then runs `oc exec` into it:
+   `git clone https://github.com/cnuland/hello-chris-rag-pipeline.git && git checkout -B main 4427cc1`.
+
+The upstream repo is pinned to a commit, so changes in this fork reach participants only through the separate clone in participant step 1.
+
+## Other notes
+
 - The pipeline reuses the image `quay.io/cnuland/docling-pipeline:latest` (pre-pulled on all nodes). It already contains docling, pymilvus and sentence-transformers. The first run downloads the embedding model from Hugging Face, so the cluster needs internet access, as the rest of the lab already does.
+- `docling-json-to-milvus` derives the artifact bucket from the pod's namespace. This works because the lab's DSPA bucket is named after the user (`DataSciencePipelinesApplication.spec.objectStorage.externalStorage.bucket`).
