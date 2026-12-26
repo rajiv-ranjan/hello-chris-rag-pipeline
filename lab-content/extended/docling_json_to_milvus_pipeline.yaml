@@ -1,0 +1,338 @@
+# PIPELINE DEFINITION
+# Name: docling-json-to-milvus
+# Description: Chunk + embed Docling JSON outputs of the PDF pipeline and upsert them into the Milvus 'knowledge_base' collection.
+# Inputs:
+#    artifact_bucket: str [Default: '']
+#    collection_name: str [Default: 'knowledge_base']
+#    docling_json_key: str [Default: '']
+#    embedding_model: str [Default: 'sentence-transformers/all-MiniLM-L6-v2']
+#    max_tokens: int [Default: 256.0]
+#    milvus_host: str [Default: 'vectordb-milvus']
+#    milvus_port: str [Default: '19530']
+#    s3_access_key: str [Default: 'minio']
+#    s3_endpoint_url: str [Default: 'http://minio.minio.svc.cluster.local:9000']
+#    s3_secret_key: str [Default: 'minio123']
+#    source_prefix: str [Default: 'pdf-to-docling-debug-pipeline/']
+components:
+  comp-collect-docling-json:
+    executorLabel: exec-collect-docling-json
+    inputDefinitions:
+      parameters:
+        artifact_bucket:
+          parameterType: STRING
+        docling_json_key:
+          parameterType: STRING
+        s3_access_key:
+          parameterType: STRING
+        s3_endpoint_url:
+          parameterType: STRING
+        s3_secret_key:
+          parameterType: STRING
+        source_prefix:
+          parameterType: STRING
+    outputDefinitions:
+      artifacts:
+        docling_bundle:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: NUMBER_INTEGER
+  comp-ingest-to-knowledge-base:
+    executorLabel: exec-ingest-to-knowledge-base
+    inputDefinitions:
+      artifacts:
+        docling_bundle:
+          artifactType:
+            schemaTitle: system.Artifact
+            schemaVersion: 0.0.1
+      parameters:
+        collection_name:
+          parameterType: STRING
+        embedding_model:
+          parameterType: STRING
+        max_tokens:
+          parameterType: NUMBER_INTEGER
+        milvus_host:
+          parameterType: STRING
+        milvus_port:
+          parameterType: STRING
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: NUMBER_INTEGER
+deploymentSpec:
+  executors:
+    exec-collect-docling-json:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - collect_docling_json
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.13.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef collect_docling_json(\n    s3_endpoint_url: str,\n    s3_access_key:\
+          \ str,\n    s3_secret_key: str,\n    artifact_bucket: str,\n    source_prefix:\
+          \ str,\n    docling_json_key: str,\n    docling_bundle: Output[Artifact],\n\
+          ) -> int:\n    \"\"\"Gather Docling JSON artifacts from the DSPA bucket\
+          \ into one JSONL bundle.\n\n    - docling_json_key empty  -> sweep: every\
+          \ `docling_output_json` under source_prefix\n    - docling_json_key set\
+          \    -> only that object\n    - artifact_bucket empty   -> use the pod's\
+          \ namespace (the DSPA bucket is named after the user)\n    \"\"\"\n    import\
+          \ json\n    import logging\n    import re\n\n    import boto3\n\n    logging.basicConfig(level=logging.INFO,\
+          \ format=\"%(asctime)s - %(levelname)s - %(message)s\")\n\n    if not artifact_bucket:\n\
+          \        with open(\"/var/run/secrets/kubernetes.io/serviceaccount/namespace\"\
+          ) as f:\n            artifact_bucket = f.read().strip()\n    logging.info(f\"\
+          Artifact bucket: {artifact_bucket}\")\n\n    s3 = boto3.client(\n      \
+          \  \"s3\",\n        endpoint_url=s3_endpoint_url,\n        aws_access_key_id=s3_access_key,\n\
+          \        aws_secret_access_key=s3_secret_key,\n    )\n\n    if docling_json_key:\n\
+          \        keys = [docling_json_key]\n    else:\n        keys = []\n     \
+          \   for page in s3.get_paginator(\"list_objects_v2\").paginate(Bucket=artifact_bucket,\
+          \ Prefix=source_prefix):\n            keys += [o[\"Key\"] for o in page.get(\"\
+          Contents\", []) if o[\"Key\"].endswith(\"/docling_output_json\")]\n    logging.info(f\"\
+          Found {len(keys)} Docling JSON artifact(s)\")\n\n    def original_filename(key:\
+          \ str) -> str:\n        \"\"\"Docling names every document 'downloaded_pdf'.\
+          \ Recover the real file name\n        from the sibling download step's executor\
+          \ log in the same run\n        (it logs 'Attempting to download s3://<bucket>/<key>').\"\
+          \"\"\n        parts = key.split(\"/\")\n        run_prefix = \"/\".join(parts[:2])\
+          \ + \"/download-pdf-from-s3/\"\n        try:\n            for obj in s3.list_objects_v2(Bucket=artifact_bucket,\
+          \ Prefix=run_prefix).get(\"Contents\", []):\n                if obj[\"Key\"\
+          ].endswith(\"/executor-logs\"):\n                    log = s3.get_object(Bucket=artifact_bucket,\
+          \ Key=obj[\"Key\"])[\"Body\"].read().decode(\"utf-8\", \"ignore\")\n   \
+          \                 m = re.search(r\"Attempting to download s3://([^/\\s]+)/(\\\
+          S+)\", log)\n                    if m:\n                        return m.group(2)\n\
+          \        except Exception as e:  # best effort only\n            logging.warning(f\"\
+          Could not resolve original file name for {key}: {e}\")\n        return f\"\
+          run-{parts[1] if len(parts) > 1 else 'unknown'}\"\n\n    count = 0\n   \
+          \ with open(docling_bundle.path, \"w\", encoding=\"utf-8\") as out:\n  \
+          \      for key in keys:\n            try:\n                doc = json.loads(s3.get_object(Bucket=artifact_bucket,\
+          \ Key=key)[\"Body\"].read())\n            except Exception as e:\n     \
+          \           logging.error(f\"Skipping {key}: {e}\")\n                continue\n\
+          \            source_file = original_filename(key)\n            logging.info(f\"\
+          Collected {key} (source file: {source_file})\")\n            out.write(json.dumps({\"\
+          s3_key\": key, \"source_file\": source_file, \"document\": doc}, ensure_ascii=False)\
+          \ + \"\\n\")\n            count += 1\n\n    logging.info(f\"Bundled {count}\
+          \ document(s)\")\n    return count\n\n"
+        image: quay.io/cnuland/docling-pipeline:latest
+    exec-ingest-to-knowledge-base:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - ingest_to_knowledge_base
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'kfp==2.13.0'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef ingest_to_knowledge_base(\n    docling_bundle: Input[Artifact],\n\
+          \    milvus_host: str,\n    milvus_port: str,\n    collection_name: str,\n\
+          \    embedding_model: str,\n    max_tokens: int,\n) -> int:\n    \"\"\"\
+          Chunk Docling documents, embed the chunks and upsert them into Milvus.\n\
+          \n    The collection is created if missing and never dropped. Chunk IDs\
+          \ are derived\n    from the PDF's binary hash + chunk index, so re-ingesting\
+          \ the same PDF updates\n    its rows instead of duplicating them.\n    \"\
+          \"\"\n    import os\n\n    # OpenShift runs with a random UID and a read-only\
+          \ HOME: send model caches to /tmp.\n    os.environ[\"HOME\"] = \"/tmp\"\n\
+          \    os.environ[\"HF_HOME\"] = \"/tmp/huggingface\"\n    os.environ[\"SENTENCE_TRANSFORMERS_HOME\"\
+          ] = \"/tmp/sentence-transformers\"\n\n    import hashlib\n    import json\n\
+          \    import logging\n\n    from docling_core.transforms.chunker.hybrid_chunker\
+          \ import HybridChunker\n    from docling_core.types.doc import DoclingDocument\n\
+          \    from pymilvus import Collection, CollectionSchema, DataType, FieldSchema,\
+          \ connections, utility\n    from sentence_transformers import SentenceTransformer\n\
+          \n    logging.basicConfig(level=logging.INFO, format=\"%(asctime)s - %(levelname)s\
+          \ - %(message)s\")\n\n    def clip(value: str, max_bytes: int) -> str:\n\
+          \        \"\"\"Milvus VARCHAR max_length is counted in bytes; trim on a\
+          \ UTF-8 boundary.\"\"\"\n        return value.encode(\"utf-8\")[:max_bytes].decode(\"\
+          utf-8\", \"ignore\")\n\n    # ---- Chunking + embedding -------------------------------------------------\n\
+          \    try:  # docling-core >= 2.29 tokenizer API\n        from docling_core.transforms.chunker.tokenizer.huggingface\
+          \ import HuggingFaceTokenizer\n\n        chunker = HybridChunker(\n    \
+          \        tokenizer=HuggingFaceTokenizer.from_pretrained(model_name=embedding_model,\
+          \ max_tokens=max_tokens),\n            merge_peers=True,\n        )\n  \
+          \  except ImportError:  # older docling-core\n        chunker = HybridChunker(tokenizer=embedding_model,\
+          \ max_tokens=max_tokens, merge_peers=True)\n\n    model = SentenceTransformer(embedding_model,\
+          \ device=\"cpu\")\n    embedding_dim = model.get_sentence_embedding_dimension()\n\
+          \    logging.info(f\"Embedding model {embedding_model} loaded (dim={embedding_dim})\"\
+          )\n\n    rows = []  # (chunk_id, source_file, s3_key, headings, pages, text)\n\
+          \    with open(docling_bundle.path, encoding=\"utf-8\") as f:\n        for\
+          \ line in f:\n            item = json.loads(line)\n            doc = DoclingDocument.model_validate(item[\"\
+          document\"])\n            doc_hash = str(doc.origin.binary_hash) if doc.origin\
+          \ else hashlib.sha1(item[\"s3_key\"].encode()).hexdigest()\n           \
+          \ n = 0\n            for i, chunk in enumerate(chunker.chunk(dl_doc=doc)):\n\
+          \                text = chunker.contextualize(chunk=chunk)  # headings +\
+          \ chunk text\n                if not text.strip():\n                   \
+          \ continue\n                pages = sorted({p.page_no for it in chunk.meta.doc_items\
+          \ for p in (it.prov or [])})\n                rows.append((\n          \
+          \          hashlib.sha1(f\"{doc_hash}:{i}\".encode()).hexdigest(),\n   \
+          \                 clip(item[\"source_file\"], 512),\n                  \
+          \  clip(item[\"s3_key\"], 1024),\n                    clip(\" > \".join(chunk.meta.headings\
+          \ or []), 1024),\n                    clip(\",\".join(map(str, pages)),\
+          \ 256),\n                    clip(text, 8192),\n                ))\n   \
+          \             n += 1\n            logging.info(f\"{item['source_file']}:\
+          \ {n} chunk(s)\")\n\n    if not rows:\n        logging.warning(\"Nothing\
+          \ to ingest.\")\n        return 0\n\n    embeddings = model.encode([r[5]\
+          \ for r in rows], show_progress_bar=False).tolist()\n\n    # ---- Milvus\
+          \ ---------------------------------------------------------------\n    connections.connect(\"\
+          default\", host=milvus_host, port=milvus_port)\n    logging.info(f\"Connected\
+          \ to Milvus at {milvus_host}:{milvus_port}\")\n\n    if not utility.has_collection(collection_name):\n\
+          \        schema = CollectionSchema(\n            [\n                FieldSchema(name=\"\
+          chunk_id\", dtype=DataType.VARCHAR, is_primary=True, auto_id=False, max_length=64),\n\
+          \                FieldSchema(name=\"source_file\", dtype=DataType.VARCHAR,\
+          \ max_length=512),\n                FieldSchema(name=\"s3_key\", dtype=DataType.VARCHAR,\
+          \ max_length=1024),\n                FieldSchema(name=\"headings\", dtype=DataType.VARCHAR,\
+          \ max_length=1024),\n                FieldSchema(name=\"pages\", dtype=DataType.VARCHAR,\
+          \ max_length=256),\n                FieldSchema(name=\"text\", dtype=DataType.VARCHAR,\
+          \ max_length=8192),\n                FieldSchema(name=\"embedding\", dtype=DataType.FLOAT_VECTOR,\
+          \ dim=embedding_dim),\n            ],\n            \"Knowledge base: Docling-parsed\
+          \ PDF chunks for RAG\",\n        )\n        collection = Collection(collection_name,\
+          \ schema)\n        # Same index as servicenow_incidents (lab module 2).\n\
+          \        collection.create_index(\"embedding\", {\"metric_type\": \"L2\"\
+          , \"index_type\": \"IVF_FLAT\", \"params\": {\"nlist\": 128}})\n       \
+          \ logging.info(f\"Created collection '{collection_name}'\")\n    else:\n\
+          \        collection = Collection(collection_name)\n        logging.info(f\"\
+          Using existing collection '{collection_name}'\")\n\n    ids, sources, keys,\
+          \ headings, pages, texts = map(list, zip(*rows))\n    collection.upsert([ids,\
+          \ sources, keys, headings, pages, texts, embeddings])\n    collection.flush()\n\
+          \    collection.load()\n    logging.info(f\"Upserted {len(ids)} chunk(s);\
+          \ collection now has {collection.num_entities} entities\")\n    return len(ids)\n\
+          \n"
+        image: quay.io/cnuland/docling-pipeline:latest
+        resources:
+          cpuLimit: 2.0
+          memoryLimit: 4.294967296
+          resourceCpuLimit: '2'
+          resourceMemoryLimit: 4Gi
+pipelineInfo:
+  description: Chunk + embed Docling JSON outputs of the PDF pipeline and upsert them
+    into the Milvus 'knowledge_base' collection.
+  name: docling-json-to-milvus
+root:
+  dag:
+    tasks:
+      collect-docling-json:
+        cachingOptions: {}
+        componentRef:
+          name: comp-collect-docling-json
+        inputs:
+          parameters:
+            artifact_bucket:
+              componentInputParameter: artifact_bucket
+            docling_json_key:
+              componentInputParameter: docling_json_key
+            s3_access_key:
+              componentInputParameter: s3_access_key
+            s3_endpoint_url:
+              componentInputParameter: s3_endpoint_url
+            s3_secret_key:
+              componentInputParameter: s3_secret_key
+            source_prefix:
+              componentInputParameter: source_prefix
+        taskInfo:
+          name: Collect Docling JSON from S3
+      ingest-to-knowledge-base:
+        cachingOptions: {}
+        componentRef:
+          name: comp-ingest-to-knowledge-base
+        dependentTasks:
+        - collect-docling-json
+        inputs:
+          artifacts:
+            docling_bundle:
+              taskOutputArtifact:
+                outputArtifactKey: docling_bundle
+                producerTask: collect-docling-json
+          parameters:
+            collection_name:
+              componentInputParameter: collection_name
+            embedding_model:
+              componentInputParameter: embedding_model
+            max_tokens:
+              componentInputParameter: max_tokens
+            milvus_host:
+              componentInputParameter: milvus_host
+            milvus_port:
+              componentInputParameter: milvus_port
+        taskInfo:
+          name: Chunk, embed and upsert into knowledge_base
+  inputDefinitions:
+    parameters:
+      artifact_bucket:
+        defaultValue: ''
+        isOptional: true
+        parameterType: STRING
+      collection_name:
+        defaultValue: knowledge_base
+        isOptional: true
+        parameterType: STRING
+      docling_json_key:
+        defaultValue: ''
+        isOptional: true
+        parameterType: STRING
+      embedding_model:
+        defaultValue: sentence-transformers/all-MiniLM-L6-v2
+        isOptional: true
+        parameterType: STRING
+      max_tokens:
+        defaultValue: 256.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      milvus_host:
+        defaultValue: vectordb-milvus
+        isOptional: true
+        parameterType: STRING
+      milvus_port:
+        defaultValue: '19530'
+        isOptional: true
+        parameterType: STRING
+      s3_access_key:
+        defaultValue: minio
+        isOptional: true
+        parameterType: STRING
+      s3_endpoint_url:
+        defaultValue: http://minio.minio.svc.cluster.local:9000
+        isOptional: true
+        parameterType: STRING
+      s3_secret_key:
+        defaultValue: minio123
+        isOptional: true
+        parameterType: STRING
+      source_prefix:
+        defaultValue: pdf-to-docling-debug-pipeline/
+        isOptional: true
+        parameterType: STRING
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.13.0
